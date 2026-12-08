@@ -33,7 +33,7 @@
       <div class="card panel">
         <h2>1. Choose the quarter</h2>
         <div class="row three">
-          <label>Selemo · Church year<select id="year"></select></label>
+          <label>Selemo · Year<select id="year"></select></label>
           <label>Kotara · Quarter<select id="quarter"></select></label>
           <label>Report shows
             <select id="view"><option value="all">All churches added up (district report)</option></select></label>
@@ -194,7 +194,7 @@
     const blob = new Blob(['﻿' + data.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `district-report-${R.yearLabel($('year').value).replace('/', '-')}-Q${$('quarter').value}.csv`;
+    a.download = `district-report-${$('year').value}-Q${$('quarter').value}.csv`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 

@@ -84,28 +84,27 @@ R.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 R.num = v => { const n = Number(String(v ?? '').replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; };
 R.money = v => 'M ' + R.num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 R.count = v => (v === '' || v == null ? '' : String(R.num(v)));
-// The church year starts in August. "year" is the year it starts in, so
-// 2026 means 2026/27: Q1 Aug–Oct 2026, Q2 Nov 2026–Jan 2027,
-// Q3 Feb–Apr 2027, Q4 May–Jul 2027.
-R.QUARTERS = ['August – October', 'November – January', 'February – April', 'May – July'];
-R.yearLabel = y => `${y}/${String((Number(y) + 1) % 100).padStart(2, '0')}`;
+// Quarters: Q1 Feb–Apr, Q2 May–Jul, Q3 Aug–Oct, Q4 Nov–Jan.
+// "year" is the year of Q1, so Q4 2026 runs Nov 2026 – Jan 2027.
+R.QUARTERS = ['February – April', 'May – July', 'August – October', 'November – January'];
+R.yearLabel = y => String(y);
 R.quarterDates = (year, q) => {
-  const start = new Date(Number(year), 7 + (Number(q) - 1) * 3, 1);
+  const start = new Date(Number(year), 1 + (Number(q) - 1) * 3, 1);
   const end = new Date(start.getFullYear(), start.getMonth() + 3, 0);
   const f = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
   return [f(start), f(end)];
 };
-// Months since the church year began: Aug = 0 … Jul = 11.
+// Months since Q1 began: Feb = 0 … Jan = 11 (January belongs to last year's Q4).
 R.quarterOf = date => {
-  const m = (date.getMonth() - 7 + 12) % 12;
-  return { year: date.getFullYear() - (date.getMonth() < 7 ? 1 : 0), quarter: Math.floor(m / 3) + 1 };
+  const m = (date.getMonth() - 1 + 12) % 12;
+  return { year: date.getFullYear() - (date.getMonth() < 1 ? 1 : 0), quarter: Math.floor(m / 3) + 1 };
 };
 R.currentQuarter = () => {
   // A report is usually written just after the quarter ends: default to the last complete one.
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 3);
   return R.quarterOf(d);
 };
-// Fill a <select> with church years: the last few and the next one.
+// Fill a <select> with years: the last few and the next one.
 R.fillYears = (select, chosen) => {
   const now = R.quarterOf(new Date()).year;
   const years = [];
