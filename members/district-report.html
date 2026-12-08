@@ -223,7 +223,7 @@
       $('sheet').innerHTML = R.render(total, { ...meta, kind: 'district', place: $('place').value, leader: $('leader').value });
     } else {
       const d = rows[v];
-      $('sheet').innerHTML = R.render(d, { ...meta, kind: 'church', place: d.church, leader: d.pastor, secretary: d.secretary });
+      $('sheet').innerHTML = R.render(d, { ...meta, kind: 'church', place: d.church, leader: '', secretary: '' });
     }
     reapply();
   }
@@ -308,9 +308,9 @@
   $('csv').addEventListener('click', () => {
     const rows = added();
     const total = reportTotal();
-    const head = ['Church', 'Pastor', 'Credential', ...R.NUMBERS, 'Churches planted'];
-    const line = (name, pastor, cred, d, planted) => [name, pastor, cred, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
-    const data = [head, ...rows.map(d => line(d.church, d.pastor, R.credLabel(d.credential), d, (d.plants || []).length)), line('DISTRICT TOTAL', '', '', total, total.plants.length)];
+    const head = ['Church', "Pastor's credential", ...R.NUMBERS, 'Churches planted'];
+    const line = (name, cred, d, planted) => [name, cred, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
+    const data = [head, ...rows.map(d => line(d.church, R.credLabel(d.credential), d, (d.plants || []).length)), line('DISTRICT TOTAL', '', total, total.plants.length)];
     const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
     const blob = new Blob(['﻿' + data.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');

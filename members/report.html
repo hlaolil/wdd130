@@ -23,9 +23,8 @@
 
       <fieldset>
         <legend>Kereke le kotara · Church and quarter</legend>
-        <div class="row two" data-church-only>
+        <div class="row" data-church-only>
           <label>Kereke <span class="hint">Church name and village/town</span> <span class="req">*</span><input name="church" required maxlength="160"></label>
-          <label>Molisa <span class="hint">Pastor</span> <span class="req">*</span><input name="pastor" required maxlength="120"></label>
         </div>
         <div class="row" data-church-only>
           <span class="label">Boemo ba molisa <span class="hint">Which credential does the pastor hold?</span> <span class="req">*</span></span>
@@ -239,7 +238,7 @@
 
   let reapply = () => {};
   function showDone(d) {
-    $('sheet').innerHTML = R.render(d, { kind: 'church', place: d.church, leader: d.pastor, year: d.year, quarter: d.quarter, date: new Date().toLocaleDateString('en-GB') });
+    $('sheet').innerHTML = R.render(d, { kind: 'church', place: d.church, year: d.year, quarter: d.quarter, date: new Date().toLocaleDateString('en-GB') });
     if (!$('sign-panel').firstChild) reapply = R.signPanel($('sign-panel'), $('sheet'), { chair: 'Molisa / Molula setulo', secretary: 'Mongoli (Secretary)' });
     reapply();
     form.hidden = true; $('done').hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -176,7 +176,7 @@ R.render = (d, meta) => {
   <h2 class="sh-title">${district ? 'TLALEO EA SETEREKE EA KOTARA' : 'TLALEO EA KEREKE EA KOTARA'}</h2>
   <p class="sh-sub">${district ? 'Report to the General Executive by the District' : 'Quarterly report by the local church to the District'}</p>
   <table class="meta">
-    <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td><th>${district ? 'Molula setulo' : 'Molisa'}</th><td>${e(meta.leader)}${!district && d.credential ? `<small>${e(R.credLabel(d.credential))}</small>` : ''}</td></tr>
+    <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td>${district ? `<th>Molula setulo</th><td>${e(meta.leader)}</td>` : `<th>Boemo ba molisa</th><td>${e(R.credLabel(d.credential))}</td>`}</tr>
     <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${R.yearLabel(meta.year)})</td></tr>
   </table>
   ${district ? `<p class="churches"><b>Likereke tse tlalehileng (${d.churches.length}):</b> ${e(d.churches.join(', '))}</p>` : ''}
@@ -227,7 +227,7 @@ R.render = (d, meta) => {
   <div class="signs">
     <div class="sig-lines">
       <h3>Motekeno / Signatures</h3>
-      <div class="sig"><span>${district ? 'Molula setulo oa setereke' : 'Molisa / Molula setulo oa kereke'}</span><div class="line"><img data-sig="chair" alt=""></div><em>${e(meta.leader)}</em></div>
+      <div class="sig"><span>${district ? 'Molula setulo oa setereke' : 'Molisa / Molula setulo oa kereke'}</span><div class="line"><img data-sig="chair" alt=""></div><em>${e(meta.leader || '')}</em></div>
       <div class="sig"><span>Mongoli <small>Secretary</small></span><div class="line"><img data-sig="secretary" alt=""></div><em data-name="secretary">${e(meta.secretary || '')}</em></div>
     </div>
     <div class="stamp"><span>DATE STAMP</span><img data-sig="stamp" alt=""></div>
