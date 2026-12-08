@@ -1,0 +1,239 @@
+// Quarterly reports, shared by report.html (a church sends its report)
+// and district-report.html (the district adds them all up into one report
+// to the General Executive, laid out like the printed form, ready to sign,
+// stamp and save as PDF).
+
+const REPORT_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyVsEc6dDrrqkdCg95BF1iMBCstVi781gknr45Zfrp7hp7s0NVzp1kajd70qCr7er1d/exec';
+
+const R = {};
+
+R.ORGS = {
+  aglbb: { short: 'AGL BB', name: 'Assemblies of God Lesotho', district: 'Butha-Buthe' },
+};
+
+// ---------- What the form asks ----------
+R.EVANG_ROWS = [
+  ['open', "Open Air (Ts'ebeletso ea Seterateng)"],
+  ['tent', 'Tent Crusade (Tsoseletso ea tente)'],
+  ['revival', 'Church Revival (Tsoseletso ka kerekeng)'],
+  ['personal', 'Personal Evangelism (Polelo ea Evangeli motho ka mong)'],
+  ['other', 'Other ways (Mekhoa e meng)'],
+];
+R.EVANG_COLS = [
+  ['att', 'Kakaretso ea ba bileng teng', 'Total attended'],
+  ['saved', 'Ba pholositsoeng', 'Saved'],
+  ['healed', 'Ba folisitsoeng kapa ba lokolotsoeng', 'Healed / delivered'],
+  ['spirit', 'Ba kolobelitsoeng ka Moea', 'Baptised in the Spirit'],
+];
+R.IN_ROWS = [
+  ['in_new', 'Ba pholositsoeng bocha', 'Newly saved'],
+  ['in_dist', 'Ba tsoang literekeng tse ling ka mabaka a mang', 'From other districts'],
+  ['in_out', 'Ba tsoang kantle ho AGL ba seng ba pholositsoe', 'From outside AGL, already saved'],
+];
+R.OUT_ROWS = [
+  ['out_fell', 'Ba oeleng mohaung', 'Backslidden'],
+  ['out_church', 'Ba ileng likerekeng tse ling', 'Went to other churches'],
+  ['out_other', 'Ba tsoileng ka mabaka a mang', 'Left for other reasons'],
+];
+R.GEN_ROWS = [
+  ['g_elders', 'Balisa: Baholo', 'Elders'],
+  ['g_ministers', 'Balisa: Baruti', 'Ministers'],
+  ['g_exhort', 'Balisa: Bakhothatsi', 'Exhorters'],
+  ['g_meet', 'Liphutheo', 'Assemblies'],
+  ['g_branch', 'Makala a likereke tsa mahae', 'Branch churches'],
+  ['g_cells', 'Likereke tsa matlong', 'Home cells'],
+];
+R.PLANT_COLS = [
+  ['place', 'Sebaka', 'Place'], ['pastor', 'Molisa', 'Pastor'],
+  ['men', 'Bo ntate', 'Men'], ['women', "Bo 'm'e", 'Women'],
+  ['youth', 'Bacha', 'Youth'], ['children', 'Bana', 'Children'],
+];
+R.PLANTS = 5;
+R.MONEY = [
+  ['f_tithe', 'Boshome', 'Tithes'],
+  ['f_income', 'Chelete e keneng ho tsoa mehloling e meng', 'Income from other sources'],
+  ['f_spent', 'Chelete e tsoileng', 'Expenditure'],
+  ['f_bank', 'E bankeng', 'In the bank'],
+  ['f_mpesa', 'M-Pesa', 'M-Pesa'],
+  ['f_ecocash', 'EcoCash', 'EcoCash'],
+  ['f_cash', 'Matsohong', 'Cash in hand'],
+];
+R.TEXTS = [
+  ['t_past', "Meralo ea kotara e fetileng, le e atlehileng", 'Last quarter’s plans and which succeeded'],
+  ['t_next', 'Meralo ea kotara e tlang', 'Plans for the coming quarter'],
+  ['t_problems', 'Liqholotso le mathata a kotara e fetileng', 'Challenges and problems last quarter'],
+  ['t_other', 'Litaba tse ling tseo lekhotla le lokelang ho li tseba', 'Anything else the executive should know'],
+];
+
+// Every field that is a number, so it can be added up across churches.
+R.NUMBERS = [
+  ...R.EVANG_ROWS.flatMap(([r]) => R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`)),
+  ...R.IN_ROWS.map(r => r[0]), ...R.OUT_ROWS.map(r => r[0]),
+  ...R.GEN_ROWS.map(r => r[0]), ...R.MONEY.map(r => r[0]),
+];
+
+// ---------- Helpers ----------
+R.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+R.num = v => { const n = Number(String(v ?? '').replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; };
+R.money = v => 'M ' + R.num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+R.count = v => (v === '' || v == null ? '' : String(R.num(v)));
+R.quarterDates = (year, q) => {
+  const y = Number(year), m = (Number(q) - 1) * 3;
+  const pad = n => String(n).padStart(2, '0');
+  const last = new Date(y, m + 3, 0).getDate();
+  return [`01/${pad(m + 1)}/${y}`, `${last}/${pad(m + 3)}/${y}`];
+};
+R.currentQuarter = () => {
+  // A report is usually written just after the quarter ends: default to the last complete one.
+  const d = new Date(); let q = Math.floor(d.getMonth() / 3); let y = d.getFullYear();
+  if (q === 0) { q = 4; y -= 1; }
+  return { year: y, quarter: q };
+};
+
+// Add up the reports of many churches into one district report.
+R.consolidate = reports => {
+  const out = {};
+  R.NUMBERS.forEach(k => {
+    const any = reports.some(r => r[k] !== '' && r[k] != null);
+    out[k] = any ? reports.reduce((s, r) => s + R.num(r[k]), 0) : '';
+  });
+  out.plants = reports.flatMap(r => (r.plants || []).filter(p => p.place).map(p => ({ ...p, church: r.church })));
+  const join = k => reports.filter(r => String(r[k] || '').trim()).map(r => ({ church: r.church, text: r[k] }));
+  out.ev_other_desc = join('ev_other_desc');
+  R.TEXTS.forEach(([k]) => (out[k] = join(k)));
+  out.churches = reports.map(r => r.church);
+  return out;
+};
+
+// ---------- The printable report ----------
+// d: one church's report, or the result of consolidate().
+// meta: { kind: 'church'|'district', place, leader, year, quarter, date }
+R.render = (d, meta) => {
+  const e = R.esc, district = meta.kind === 'district';
+  const [from, to] = R.quarterDates(meta.year, meta.quarter);
+  const cell = v => `<td class="n">${e(R.count(v))}</td>`;
+  // Text from one church is a string; from the district it is a list of {church, text}.
+  const text = v => {
+    if (Array.isArray(v)) return v.length ? v.map(x => `<p><b>${e(x.church)}:</b> ${e(x.text)}</p>`).join('') : '<p class="blank"></p>';
+    return String(v || '').trim() ? `<p>${e(v)}</p>` : '<p class="blank"></p>';
+  };
+  const plants = d.plants || [];
+  const plantRows = (plants.length ? plants : [{}, {}, {}]).map((p, i) => {
+    const total = ['men', 'women', 'youth', 'children'].reduce((s, k) => s + R.num(p[k]), 0);
+    const place = p.place ? p.place + (district && p.church ? ` (${p.church})` : '') : '';
+    return `<tr><td>${i + 1}. ${e(place)}</td><td>${e(p.pastor || '')}</td>${cell(p.men)}${cell(p.women)}${cell(p.youth)}${cell(p.children)}<td class="n">${p.place ? total : ''}</td></tr>`;
+  }).join('');
+  const pair = rows => rows.map(([k, s, en]) => `<td>${e(s)}<small>${e(en)}</small></td>${cell(d[k])}`);
+  const inC = pair(R.IN_ROWS), outC = pair(R.OUT_ROWS);
+  const sum = keys => keys.reduce((s, k) => s + R.num(d[k]), 0);
+
+  return `
+  <div class="lh">
+    <div class="lh-org"><b>Assemblies of God Lesotho</b></div>
+    <div class="lh-addr">P.O. Box 130, Maseru 100, Lesotho<br>(00266) 22320685</div>
+  </div>
+  <h2 class="sh-title">${district ? 'TLALEO EA SETEREKE EA KOTARA' : 'TLALEO EA KEREKE EA KOTARA'}</h2>
+  <p class="sh-sub">${district ? 'Report to the General Executive by the District' : 'Quarterly report by the local church to the District'}</p>
+  <table class="meta">
+    <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td><th>${district ? 'Molula setulo' : 'Molisa'}</th><td>${e(meta.leader)}</td></tr>
+    <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${e(meta.year)})</td></tr>
+  </table>
+  ${district ? `<p class="churches"><b>Likereke tse tlalehileng (${d.churches.length}):</b> ${e(d.churches.join(', '))}</p>` : ''}
+
+  <h3>A. Mats'olo a khapo ea meea <small>Evangelism</small></h3>
+  <table class="grid">
+    <thead><tr><th>Sebaka / nako</th>${R.EVANG_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
+    <tbody>${R.EVANG_ROWS.map(([r, label]) => `<tr><td>${e(label)}${r === 'other' ? text(d.ev_other_desc) : ''}</td>${R.EVANG_COLS.map(([c]) => cell(d[`ev_${r}_${c}`])).join('')}</tr>`).join('')}
+    <tr class="tot"><td>Kakaretso <small>Total</small></td>${R.EVANG_COLS.map(([c]) => `<td class="n">${sum(R.EVANG_ROWS.map(([r]) => `ev_${r}_${c}`))}</td>`).join('')}</tr></tbody>
+  </table>
+
+  <h3>B. Manane a batho kahar'a nako ena <small>Membership movement</small></h3>
+  <table class="grid">
+    <thead><tr><th>Ba keneng <small>Came in</small></th><th>Lenane</th><th>Ba tsoileng <small>Went out</small></th><th>Lenane</th></tr></thead>
+    <tbody>${inC.map((c, i) => `<tr>${c}${outC[i]}</tr>`).join('')}
+    <tr class="tot"><td>Kakaretso</td><td class="n">${sum(R.IN_ROWS.map(r => r[0]))}</td><td>Kakaretso</td><td class="n">${sum(R.OUT_ROWS.map(r => r[0]))}</td></tr></tbody>
+  </table>
+
+  <h3>C. Manane a akaretsang <small>General figures</small></h3>
+  <table class="grid">
+    <thead><tr>${R.GEN_ROWS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
+    <tbody><tr>${R.GEN_ROWS.map(([k]) => cell(d[k])).join('')}</tr></tbody>
+  </table>
+
+  <h3>E. Ho hlongoa ha likereke <small>Churches planted this quarter</small></h3>
+  <table class="grid">
+    <thead><tr>${R.PLANT_COLS.map(([, s]) => `<th>${e(s)}</th>`).join('')}<th>Kakaretso</th></tr></thead>
+    <tbody>${plantRows}</tbody>
+  </table>
+
+  <h3>F. Lichelete <small>Finances</small></h3>
+  <table class="grid money">
+    <tbody>
+      <tr><td>1. Boshome <small>Tithes</small></td><td class="n">${R.money(d.f_tithe)}</td><td>Mehloli e meng <small>Other income</small></td><td class="n">${R.money(d.f_income)}</td><td>E tsoileng <small>Spent</small></td><td class="n">${R.money(d.f_spent)}</td></tr>
+      <tr><td>2. E setseng <small>Balance</small></td><td class="n"><b>${R.money(R.num(d.f_bank) + R.num(d.f_mpesa) + R.num(d.f_ecocash) + R.num(d.f_cash))}</b></td><td>Bankeng <small>Bank</small></td><td class="n">${R.money(d.f_bank)}</td><td>M-Pesa / EcoCash / Matsohong</td><td class="n">${R.money(d.f_mpesa)}<br>${R.money(d.f_ecocash)}<br>${R.money(d.f_cash)}</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3. Meralo <small>Plans and other matters</small></h3>
+  ${R.TEXTS.map(([k, s, en], i) => `<div class="tx"><h4>${i + 1}. ${e(s)} <small>${e(en)}</small></h4>${text(d[k])}</div>`).join('')}
+
+  <div class="signs">
+    <div class="sig-lines">
+      <h3>Motekeno / Signatures</h3>
+      <div class="sig"><span>${district ? 'Molula setulo oa setereke' : 'Molisa / Molula setulo oa kereke'}</span><div class="line"><img data-sig="chair" alt=""></div><em>${e(meta.leader)}</em></div>
+      <div class="sig"><span>Mongoli <small>Secretary</small></span><div class="line"><img data-sig="secretary" alt=""></div><em data-name="secretary">${e(meta.secretary || '')}</em></div>
+    </div>
+    <div class="stamp"><span>DATE STAMP</span><img data-sig="stamp" alt=""></div>
+  </div>`;
+};
+
+// ---------- Signing and stamping ----------
+// Builds two signature pads and a stamp upload in `panel`, and copies
+// them into the report in `sheet` as they change. Nothing is saved:
+// the signed copy is the PDF the person downloads.
+R.signPanel = (panel, sheet, labels) => {
+  panel.innerHTML = `
+    <p class="hint">Sign with a finger, mouse or stylus. Leave a box empty to sign or stamp by hand after printing. “Download signed PDF” opens the print window: choose <b>Save as PDF</b> as the printer.</p>
+    <div class="pads">
+      ${['chair', 'secretary'].map(k => `
+      <div class="pad">
+        <span class="label">${R.esc(labels[k])}</span>
+        <canvas data-pad="${k}" width="600" height="200"></canvas>
+        <button type="button" class="link" data-clear="${k}">Clear</button>
+      </div>`).join('')}
+    </div>
+    <label>Stamp image <span class="hint">A photo or scan of the stamp (PNG with a clear background looks best)</span>
+      <input type="file" accept="image/*" data-stamp></label>
+    <button type="button" class="link" data-clear="stamp">Remove stamp</button>`;
+
+  const state = {};
+  const apply = () => Object.keys(state).forEach(k => {
+    const img = sheet.querySelector(`img[data-sig="${k}"]`);
+    if (!img) return;
+    if (state[k]) img.src = state[k]; else img.removeAttribute('src');
+  });
+  const set = (k, url) => { state[k] = url; apply(); };
+
+  panel.querySelectorAll('canvas').forEach(cv => {
+    const ctx = cv.getContext('2d');
+    ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b2a6b';
+    let drawing = false, used = false;
+    const pos = ev => { const b = cv.getBoundingClientRect(); return [(ev.clientX - b.left) * cv.width / b.width, (ev.clientY - b.top) * cv.height / b.height]; };
+    cv.addEventListener('pointerdown', ev => { drawing = true; used = true; cv.setPointerCapture(ev.pointerId); ctx.beginPath(); ctx.moveTo(...pos(ev)); ev.preventDefault(); });
+    cv.addEventListener('pointermove', ev => { if (!drawing) return; ctx.lineTo(...pos(ev)); ctx.stroke(); });
+    const end = () => { if (drawing && used) set(cv.dataset.pad, cv.toDataURL('image/png')); drawing = false; };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    cv.clear = () => { ctx.clearRect(0, 0, cv.width, cv.height); used = false; set(cv.dataset.pad, ''); };
+  });
+  panel.querySelector('[data-stamp]').addEventListener('change', ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    const rd = new FileReader(); rd.onload = () => set('stamp', rd.result); rd.readAsDataURL(f);
+  });
+  panel.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.clear;
+    if (k === 'stamp') { panel.querySelector('[data-stamp]').value = ''; set('stamp', ''); }
+    else panel.querySelector(`canvas[data-pad="${k}"]`).clear();
+  }));
+  // Call this after the report is redrawn to put the signatures back.
+  return apply;
+};

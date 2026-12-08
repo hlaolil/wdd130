@@ -92,7 +92,6 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let data = null; // kept in this tab only; closing the tab forgets it
 const pre = new URLSearchParams(location.search).get('org');
-if (pre) $('back').href = pre + '.html';
 if (pre && $('org').querySelector(`option[value="${pre}"]`)) $('org').value = pre;
 
 $('login').addEventListener('submit', async e => {

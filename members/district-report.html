@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>District Quarterly Report · Admin</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="members.css">
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <header class="band">
+    <p class="eyebrow">Admin · Tlaleo ea setereke ea kotara</p>
+    <h1>District report to the General Executive</h1>
+  </header>
+
+  <main class="wide">
+    <form id="login" class="card" style="max-width:460px;margin:0 auto">
+      <label style="margin-bottom:1rem">Organisation
+        <select id="org"><option value="aglbb">AGL BB: Assemblies of God Lesotho, Butha-Buthe District</option></select>
+      </label>
+      <label style="margin-bottom:1rem">Admin password
+        <input id="password" type="password" required autocomplete="current-password">
+      </label>
+      <button class="btn navy" type="submit">Open reports</button>
+      <p id="login-msg" class="msg error" role="alert"></p>
+    </form>
+
+    <section id="work" class="print-area" hidden>
+      <div class="card panel">
+        <h2>1. Choose the quarter</h2>
+        <div class="row three">
+          <label>Selemo · Year<input id="year" type="number" min="2020" max="2100"></label>
+          <label>Kotara · Quarter
+            <select id="quarter">
+              <option value="1">1: January – March</option><option value="2">2: April – June</option>
+              <option value="3">3: July – September</option><option value="4">4: October – December</option>
+            </select></label>
+          <label>Report shows
+            <select id="view"><option value="all">All churches added up (district report)</option></select></label>
+        </div>
+        <span class="label">Churches that have reported</span>
+        <ul class="status-list" id="reported"></ul>
+        <div id="missing-wrap"><span class="label" style="margin-top:.7rem">Reported before but not yet this quarter</span>
+        <ul class="status-list" id="missing"></ul></div>
+      </div>
+
+      <div class="card panel">
+        <h2>2. Names on the report</h2>
+        <div class="row three">
+          <label>Setereke · District<input id="place"></label>
+          <label>Molula setulo · Chairperson<input id="leader" maxlength="120"></label>
+          <label>Mongoli · Secretary<input id="secretary" maxlength="120"></label>
+        </div>
+      </div>
+
+      <div class="card panel">
+        <h2>3. Sign, stamp and download</h2>
+        <div id="sign-panel"></div>
+        <div class="actions">
+          <button type="button" class="btn" id="print">Download signed PDF</button>
+          <button type="button" class="btn ghost" id="csv">Download figures (CSV)</button>
+          <button type="button" class="btn ghost" id="logout">Close</button>
+        </div>
+      </div>
+
+      <div class="sheet-wrap"><div class="sheet" id="sheet"></div></div>
+    </section>
+  </main>
+
+  <script src="reports.js"></script>
+  <script>
+  const $ = id => document.getElementById(id);
+  let all = [];            // every report for this organisation: { submitted, data }
+  let orgKey = 'aglbb';
+  let reapply = () => {};
+
+  // Remember the names on this device so they need typing only once.
+  const NAMES = 'district-report-names';
+  const saved = JSON.parse(localStorage.getItem(NAMES) || '{}');
+
+  $('login').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const btn = $('login').querySelector('button');
+    btn.disabled = true; btn.textContent = 'Opening…'; $('login-msg').textContent = '';
+    try {
+      orgKey = $('org').value;
+      const body = new URLSearchParams({ action: 'reports', org: orgKey, password: $('password').value });
+      const res = await fetch(REPORT_ENDPOINT, { method: 'POST', body });
+      const text = await res.text();
+      let json; try { json = JSON.parse(text); } catch { throw new Error('Reports are not switched on yet: the updated Apps Script still needs to be deployed as a new version.'); }
+      if (json.error) throw new Error(json.error);
+      all = json.reports.map(r => { try { return { submitted: r.submitted, data: JSON.parse(r.report) }; } catch { return null; } }).filter(Boolean);
+      $('password').value = '';
+      start();
+    } catch (err) {
+      $('login-msg').textContent = err.message.includes('fetch') ? 'Could not reach the reports. Check your connection.' : err.message;
+    } finally { btn.disabled = false; btn.textContent = 'Open reports'; }
+  });
+
+  function start() {
+    const org = R.ORGS[orgKey];
+    $('place').value = saved.place || org.district;
+    $('leader').value = saved.leader || '';
+    $('secretary').value = saved.secretary || '';
+    // Open on the latest quarter that has reports, or the last complete one.
+    const latest = all.map(r => r.data).sort((a, b) => (b.year * 10 + +b.quarter) - (a.year * 10 + +a.quarter))[0];
+    const cq = latest || R.currentQuarter();
+    $('year').value = cq.year; $('quarter').value = cq.quarter;
+    $('login').hidden = true; $('work').hidden = false;
+    reapply = R.signPanel($('sign-panel'), $('sheet'), { chair: 'Molula setulo oa setereke', secretary: 'Mongoli (Secretary)' });
+    refresh();
+  }
+
+  const key = s => String(s || '').trim().toLowerCase();
+  const thisQuarter = () => all.filter(r => String(r.data.year) === $('year').value && String(r.data.quarter) === $('quarter').value);
+
+  function refresh() {
+    const rows = thisQuarter();
+    const names = new Set(rows.map(r => key(r.data.church)));
+    const before = [...new Map(all.filter(r => !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
+    $('reported').innerHTML = rows.length
+      ? rows.map(r => `<li title="Sent ${R.esc(r.submitted)}">${R.esc(r.data.church)}</li>`).join('')
+      : '<li class="missing">None yet for this quarter</li>';
+    $('missing').innerHTML = before.map(n => `<li class="missing">${R.esc(n)}</li>`).join('');
+    $('missing-wrap').hidden = !before.length;
+
+    // "Report shows": the district total, or any one church's own report.
+    const v = $('view').value;
+    $('view').innerHTML = '<option value="all">All churches added up (district report)</option>' +
+      rows.map((r, i) => `<option value="${i}">Only: ${R.esc(r.data.church)}</option>`).join('');
+    $('view').value = rows[v] ? v : 'all';
+    draw();
+  }
+
+  function draw() {
+    const rows = thisQuarter().map(r => r.data);
+    const v = $('view').value;
+    const meta = { year: $('year').value, quarter: $('quarter').value, date: new Date().toLocaleDateString('en-GB'), secretary: $('secretary').value };
+    if (v === 'all') {
+      $('sheet').innerHTML = R.render(R.consolidate(rows), { ...meta, kind: 'district', place: $('place').value, leader: $('leader').value });
+    } else {
+      const d = rows[v];
+      $('sheet').innerHTML = R.render(d, { ...meta, kind: 'church', place: d.church, leader: d.pastor, secretary: d.secretary });
+    }
+    reapply();
+  }
+
+  ['year', 'quarter'].forEach(id => $(id).addEventListener('change', refresh));
+  $('view').addEventListener('change', draw);
+  ['place', 'leader', 'secretary'].forEach(id => $(id).addEventListener('input', () => {
+    localStorage.setItem(NAMES, JSON.stringify({ place: $('place').value, leader: $('leader').value, secretary: $('secretary').value }));
+    draw();
+  }));
+
+  $('print').addEventListener('click', () => {
+    const name = $('view').value === 'all' ? `${$('place').value}-District` : thisQuarter()[$('view').value].data.church;
+    const old = document.title;
+    document.title = `${name} Quarterly Report Q${$('quarter').value} ${$('year').value}`.replace(/[\\/:*?"<>|]/g, '');
+    window.print();
+    document.title = old;
+  });
+
+  // One row per church plus the district total, every figure in its own column.
+  $('csv').addEventListener('click', () => {
+    const rows = thisQuarter().map(r => r.data);
+    const total = R.consolidate(rows);
+    const head = ['Church', 'Pastor', ...R.NUMBERS, 'Churches planted'];
+    const line = (name, pastor, d, planted) => [name, pastor, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
+    const data = [head, ...rows.map(d => line(d.church, d.pastor, d, (d.plants || []).length)), line('DISTRICT TOTAL', '', total, total.plants.length)];
+    const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+    const blob = new Blob(['﻿' + data.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `district-report-${$('year').value}-Q${$('quarter').value}.csv`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  $('logout').addEventListener('click', () => location.reload());
+  </script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Church Quarterly Report · AGL BB</title>
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="members.css">
+  <link rel="stylesheet" href="report.css">
+</head>
+<body data-org="aglbb">
+  <header class="band">
+    <p class="eyebrow">Tlaleo ea kereke ea kotara · Church quarterly report</p>
+    <h1 id="org-name"></h1>
+  </header>
+
+  <main class="wide">
+    <form id="report-form" class="card" novalidate>
+      <p class="note">Fill in your church's figures for the quarter. Leave a box empty if it does not apply. Sending the same church and quarter again replaces the earlier report, so you can correct mistakes. Fields marked <span class="req">*</span> are required.</p>
+
+      <fieldset>
+        <legend>Kereke le kotara · Church and quarter</legend>
+        <div class="row two">
+          <label>Kereke <span class="hint">Church name and village/town</span> <span class="req">*</span><input name="church" required maxlength="160"></label>
+          <label>Molisa <span class="hint">Pastor</span> <span class="req">*</span><input name="pastor" required maxlength="120"></label>
+        </div>
+        <div class="row three">
+          <label>Selemo <span class="hint">Year</span> <span class="req">*</span><input name="year" type="number" required min="2020" max="2100"></label>
+          <label>Kotara <span class="hint">Quarter</span> <span class="req">*</span>
+            <select name="quarter" required>
+              <option value="1">1: January – March</option><option value="2">2: April – June</option>
+              <option value="3">3: July – September</option><option value="4">4: October – December</option>
+            </select></label>
+          <label>Mongoli <span class="hint">Secretary</span><input name="secretary" maxlength="120"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>A. Mats'olo a khapo ea meea · Evangelism</legend>
+        <div class="scroll"><table class="grid-in" id="evang"></table></div>
+        <label style="margin-top:.8rem">Mekhoa e meng: e hlalose <span class="hint">Describe the other ways, if any</span><textarea name="ev_other_desc" maxlength="1000" style="min-height:3.5rem"></textarea></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>B. Manane a batho kahar'a nako ena · People who came and left</legend>
+        <div class="row two" id="movement"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>C. Manane a akaretsang · General figures</legend>
+        <div class="row three" id="general"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>E. Ho hlongoa ha likereke · Churches planted this quarter</legend>
+        <div class="scroll"><table class="grid-in" id="plants"></table></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>F. Lichelete · Finances (Maloti)</legend>
+        <div class="row three" id="money"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Meralo · Plans and other matters</legend>
+        <div id="texts"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Romela · Send</legend>
+        <div class="row two">
+          <label>Khoutu ea tlaleho <span class="hint">Reporting code from the district office</span> <span class="req">*</span><input name="code" type="password" required autocomplete="off"></label>
+        </div>
+      </fieldset>
+
+      <label class="trap" aria-hidden="true">Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>
+      <p id="form-msg" class="msg" role="status"></p>
+      <button type="submit" class="btn">Send report to the district</button>
+    </form>
+
+    <section id="done" class="print-area" hidden>
+      <div class="card panel">
+        <h2>Report sent ✓</h2>
+        <p class="note">The district has your report. To keep a signed and stamped copy for the church, sign below, add the stamp and save it as PDF.</p>
+        <div id="sign-panel"></div>
+        <div class="actions">
+          <button type="button" class="btn" id="print">Download signed PDF</button>
+          <button type="button" class="btn ghost" id="again">Edit and send again</button>
+        </div>
+      </div>
+      <div class="sheet-wrap"><div class="sheet" id="sheet"></div></div>
+    </section>
+    <p class="admin-link"><a href="district-report.html">District report (admin)</a></p>
+  </main>
+
+  <script src="reports.js"></script>
+  <script>
+  const $ = id => document.getElementById(id);
+  const e = R.esc;
+  const orgKey = document.body.dataset.org;
+  const org = R.ORGS[orgKey];
+  $('org-name').textContent = `${org.name}: ${org.district} District`;
+  const form = $('report-form');
+  const numIn = (name, extra = '') => `<input type="number" name="${name}" min="0" step="1" inputmode="numeric" ${extra}>`;
+
+  // Build the repeated parts of the form from the same lists the printout uses.
+  $('evang').innerHTML = `<thead><tr><th>Sebaka / nako</th>${R.EVANG_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
+    <tbody>${R.EVANG_ROWS.map(([r, label]) => `<tr><td>${e(label)}</td>${R.EVANG_COLS.map(([c]) => `<td>${numIn(`ev_${r}_${c}`, `aria-label="${e(label)}: ${e(c)}"`)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const box = ([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span>${numIn(k)}</label>`;
+  $('movement').innerHTML = `<div><span class="label">Ba keneng · Came in</span>${R.IN_ROWS.map(box).join('')}</div>
+    <div><span class="label">Ba tsoileng · Went out</span>${R.OUT_ROWS.map(box).join('')}</div>`;
+  $('general').innerHTML = R.GEN_ROWS.map(box).join('');
+  $('plants').innerHTML = `<thead><tr>${R.PLANT_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
+    <tbody>${Array.from({ length: R.PLANTS }, (_, i) => `<tr>${R.PLANT_COLS.map(([k], j) =>
+      `<td>${j < 2 ? `<input name="pl${i}_${k}" maxlength="120" aria-label="${k} ${i + 1}">` : numIn(`pl${i}_${k}`, `aria-label="${k} ${i + 1}"`)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('money').innerHTML = R.MONEY.map(([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span><input type="number" name="${k}" min="0" step="0.01" inputmode="decimal"></label>`).join('');
+  $('texts').innerHTML = R.TEXTS.map(([k, s, en], i) => `<label style="margin-bottom:1rem">${i + 1}. ${e(s)} <span class="hint">${e(en)}</span><textarea name="${k}" maxlength="3000"></textarea></label>`).join('');
+
+  const cq = R.currentQuarter();
+  form.year.value = cq.year; form.quarter.value = cq.quarter;
+
+  // Read the form into one report object (the same shape the district adds up).
+  function collect() {
+    const f = new FormData(form), d = {};
+    for (const [k, v] of f) if (!/^pl\d_|^code$|^website$/.test(k)) d[k] = String(v).trim();
+    d.plants = Array.from({ length: R.PLANTS }, (_, i) => Object.fromEntries(R.PLANT_COLS.map(([k]) => [k, String(f.get(`pl${i}_${k}`) || '').trim()])))
+      .filter(p => p.place);
+    return d;
+  }
+
+  let reapply = () => {};
+  function showDone(d) {
+    $('sheet').innerHTML = R.render(d, { kind: 'church', place: d.church, leader: d.pastor, secretary: d.secretary, year: d.year, quarter: d.quarter, date: new Date().toLocaleDateString('en-GB') });
+    if (!$('sign-panel').firstChild) reapply = R.signPanel($('sign-panel'), $('sheet'), { chair: 'Molisa / Molula setulo', secretary: 'Mongoli (Secretary)' });
+    reapply();
+    form.hidden = true; $('done').hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const msg = $('form-msg'), btn = form.querySelector('button[type="submit"]');
+    if (!form.reportValidity()) return;
+    const d = collect();
+    btn.disabled = true; btn.textContent = 'Sending…'; msg.className = 'msg'; msg.textContent = '';
+    try {
+      const body = new URLSearchParams({ action: 'report', org: orgKey, code: form.code.value, website: form.website.value, report: JSON.stringify(d) });
+      const res = await fetch(REPORT_ENDPOINT, { method: 'POST', body });
+      const text = await res.text();
+      let json; try { json = JSON.parse(text); } catch { throw new Error('Reports are not switched on yet: the updated Apps Script still needs to be deployed as a new version.'); }
+      if (json.error) throw new Error(json.error);
+      showDone(d);
+    } catch (err) {
+      msg.textContent = err.message.includes('fetch') ? 'The report could not be sent. Check your connection and try again.' : err.message;
+      msg.className = 'msg error';
+    } finally { btn.disabled = false; btn.textContent = 'Send report to the district'; }
+  });
+
+  $('print').addEventListener('click', () => window.print());
+  $('again').addEventListener('click', () => { $('done').hidden = true; form.hidden = false; });
+  </script>
+</body>
+</html>
