@@ -50,8 +50,13 @@ R.PLANT_COLS = [
   ['youth', 'Bacha', 'Youth'], ['children', 'Bana', 'Children'],
 ];
 R.PLANTS = 5;
-R.MONEY = [
-  ['f_tithe', 'Boshome', 'Tithes'],
+// Local churches send only these two to the district…
+R.CHURCH_MONEY = [
+  ['f_tot', 'Boshome ba boshome', 'Tithe of tithes'],
+  ['f_pastor', 'Boshome ba molisa / kabelo ho setereke', "Pastor's tithe or contribution to the district"],
+];
+// …and the district fills in its own figures for the rest.
+R.DIST_MONEY = [
   ['f_income', 'Chelete e keneng ho tsoa mehloling e meng', 'Income from other sources'],
   ['f_spent', 'Chelete e tsoileng', 'Expenditure'],
   ['f_bank', 'E bankeng', 'In the bank'],
@@ -59,6 +64,7 @@ R.MONEY = [
   ['f_ecocash', 'EcoCash', 'EcoCash'],
   ['f_cash', 'Matsohong', 'Cash in hand'],
 ];
+R.MONEY = [...R.CHURCH_MONEY, ...R.DIST_MONEY];
 R.TEXTS = [
   ['t_past', "Meralo ea kotara e fetileng, le e atlehileng", 'Last quarter’s plans and which succeeded'],
   ['t_next', 'Meralo ea kotara e tlang', 'Plans for the coming quarter'],
@@ -187,12 +193,17 @@ R.render = (d, meta) => {
   </table>
 
   <h3>F. Lichelete <small>Finances</small></h3>
-  <table class="grid money">
+  ${district ? `<table class="grid money">
     <tbody>
-      <tr><td>1. Boshome <small>Tithes</small></td><td class="n">${R.money(d.f_tithe)}</td><td>Mehloli e meng <small>Other income</small></td><td class="n">${R.money(d.f_income)}</td><td>E tsoileng <small>Spent</small></td><td class="n">${R.money(d.f_spent)}</td></tr>
+      <tr><td>1. Boshome <small>Tithes from the churches</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}<small>Boshome ba boshome ${R.money(d.f_tot)}<br>Ba balisa ${R.money(d.f_pastor)}</small></td><td>Mehloli e meng <small>Other income</small></td><td class="n">${R.money(d.f_income)}</td><td>E tsoileng <small>Spent</small></td><td class="n">${R.money(d.f_spent)}</td></tr>
       <tr><td>2. E setseng <small>Balance</small></td><td class="n"><b>${R.money(R.num(d.f_bank) + R.num(d.f_mpesa) + R.num(d.f_ecocash) + R.num(d.f_cash))}</b></td><td>Bankeng <small>Bank</small></td><td class="n">${R.money(d.f_bank)}</td><td>M-Pesa / EcoCash / Matsohong</td><td class="n">${R.money(d.f_mpesa)}<br>${R.money(d.f_ecocash)}<br>${R.money(d.f_cash)}</td></tr>
     </tbody>
-  </table>
+  </table>` : `<table class="grid money">
+    <tbody>
+      ${R.CHURCH_MONEY.map(([k, s, en]) => `<tr><td>${e(s)}<small>${e(en)}</small></td><td class="n">${R.money(d[k])}</td></tr>`).join('')}
+      <tr class="tot"><td>Kakaretso e romeloang setereke <small>Total sent to the district</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}</td></tr>
+    </tbody>
+  </table>`}
 
   <h3>3. Meralo <small>Plans and other matters</small></h3>
   ${R.TEXTS.map(([k, s, en], i) => `<div class="tx"><h4>${i + 1}. ${e(s)} <small>${e(en)}</small></h4>${text(d[k])}</div>`).join('')}

@@ -53,6 +53,8 @@
         </div>
         <span class="label">C. Figures only the district fills in</span>
         <div class="row four" id="district-figures"></div>
+        <span class="label">F. District finances for this quarter <span class="hint">Tithes come from the churches' reports; fill in the district's own figures here</span></span>
+        <div class="row four" id="district-money"></div>
       </div>
 
       <div class="card panel">
@@ -84,6 +86,15 @@
   $('district-figures').innerHTML = DIST_ROWS.map(([k, s, en]) =>
     `<label>${R.esc(s)} <span class="hint">${R.esc(en)}</span><input type="number" min="0" id="${k}" value="${R.esc(saved[k] ?? '')}"></label>`).join('');
   $('quarter').innerHTML = R.quarterOptions();
+  // District finances change every quarter, so they are remembered per quarter.
+  $('district-money').innerHTML = R.DIST_MONEY.map(([k, s, en]) =>
+    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}</span><input type="number" min="0" step="0.01" inputmode="decimal" id="${k}"></label>`).join('');
+  const moneyKey = () => `district-money-${$('year').value}-${$('quarter').value}`;
+  const loadMoney = () => { const m = JSON.parse(localStorage.getItem(moneyKey()) || '{}'); R.DIST_MONEY.forEach(([k]) => ($(k).value = m[k] ?? '')); };
+  R.DIST_MONEY.forEach(([k]) => $(k).addEventListener('input', () => {
+    localStorage.setItem(moneyKey(), JSON.stringify(Object.fromEntries(R.DIST_MONEY.map(([m]) => [m, $(m).value]))));
+    draw();
+  }));
 
   $('login').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -122,6 +133,7 @@
   const thisQuarter = () => all.filter(r => String(r.data.year) === $('year').value && String(r.data.quarter) === $('quarter').value);
 
   function refresh() {
+    loadMoney();
     const rows = thisQuarter();
     const names = new Set(rows.map(r => key(r.data.church)));
     const before = [...new Map(all.filter(r => !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
@@ -145,7 +157,7 @@
     const meta = { year: $('year').value, quarter: $('quarter').value, date: new Date().toLocaleDateString('en-GB'), secretary: $('secretary').value };
     if (v === 'all') {
       const total = R.consolidate(rows);
-      DIST_ROWS.forEach(([k]) => (total[k] = $(k).value));
+      [...DIST_ROWS, ...R.DIST_MONEY].forEach(([k]) => (total[k] = $(k).value));
       $('sheet').innerHTML = R.render(total, { ...meta, kind: 'district', place: $('place').value, leader: $('leader').value });
     } else {
       const d = rows[v];
@@ -174,7 +186,7 @@
   $('csv').addEventListener('click', () => {
     const rows = thisQuarter().map(r => r.data);
     const total = R.consolidate(rows);
-    DIST_ROWS.forEach(([k]) => (total[k] = $(k).value));
+    [...DIST_ROWS, ...R.DIST_MONEY].forEach(([k]) => (total[k] = $(k).value));
     const head = ['Church', 'Pastor', ...R.NUMBERS, 'Churches planted'];
     const line = (name, pastor, d, planted) => [name, pastor, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
     const data = [head, ...rows.map(d => line(d.church, d.pastor, d, (d.plants || []).length)), line('DISTRICT TOTAL', '', total, total.plants.length)];
