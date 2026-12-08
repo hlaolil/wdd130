@@ -28,20 +28,16 @@
           <label>Molisa <span class="hint">Pastor</span> <span class="req">*</span><input name="pastor" required maxlength="120"></label>
         </div>
         <div class="row three">
-          <label>Selemo <span class="hint">Year</span> <span class="req">*</span><input name="year" type="number" required min="2020" max="2100"></label>
-          <label>Kotara <span class="hint">Quarter</span> <span class="req">*</span>
-            <select name="quarter" required>
-              <option value="1">1: January – March</option><option value="2">2: April – June</option>
-              <option value="3">3: July – September</option><option value="4">4: October – December</option>
-            </select></label>
+          <label>Selemo <span class="hint">Church year (starts in August)</span> <span class="req">*</span><select name="year" required></select></label>
+          <label>Kotara <span class="hint">Quarter</span> <span class="req">*</span><select name="quarter" required></select></label>
           <label>Mongoli <span class="hint">Secretary</span><input name="secretary" maxlength="120"></label>
         </div>
       </fieldset>
 
       <fieldset>
         <legend>A. Mats'olo a khapo ea meea · Evangelism</legend>
-        <div class="scroll"><table class="grid-in" id="evang"></table></div>
-        <label style="margin-top:.8rem">Mekhoa e meng: e hlalose <span class="hint">Describe the other ways, if any</span><textarea name="ev_other_desc" maxlength="1000" style="min-height:3.5rem"></textarea></label>
+        <p class="note">For each activity, say first whether your church did it this quarter.</p>
+        <div id="evang"></div>
       </fieldset>
 
       <fieldset>
@@ -56,7 +52,14 @@
 
       <fieldset>
         <legend>E. Ho hlongoa ha likereke · Churches planted this quarter</legend>
-        <div class="scroll"><table class="grid-in" id="plants"></table></div>
+        <div class="activity">
+          <span class="label">Na le hlomile kereke e ncha kotareng ena? <span class="hint">Did you plant a new church this quarter?</span> <span class="req">*</span></span>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="plants_done" value="yes" required> E, ho joalo · Yes</label>
+            <label class="choice"><input type="radio" name="plants_done" value="no"> Che · No</label>
+          </div>
+          <div class="scroll" data-when="plants_done" hidden><table class="grid-in" id="plants"></table></div>
+        </div>
       </fieldset>
 
       <fieldset>
@@ -107,12 +110,23 @@
   const numIn = (name, extra = '') => `<input type="number" name="${name}" min="0" step="1" inputmode="numeric" ${extra}>`;
 
   // Build the repeated parts of the form from the same lists the printout uses.
-  $('evang').innerHTML = `<thead><tr><th>Sebaka / nako</th>${R.EVANG_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
-    <tbody>${R.EVANG_ROWS.map(([r, label]) => `<tr><td>${e(label)}</td>${R.EVANG_COLS.map(([c]) => `<td>${numIn(`ev_${r}_${c}`, `aria-label="${e(label)}: ${e(c)}"`)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  // Each activity: "Was it done?" first; its numbers show only after "Yes".
+  $('evang').innerHTML = R.EVANG_ROWS.map(([r, label]) => `
+    <div class="activity">
+      <span class="label">${e(label)} <span class="req">*</span></span>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="ev_${r}_done" value="yes" required> E, e entsoe · Yes, done</label>
+        <label class="choice"><input type="radio" name="ev_${r}_done" value="no"> Che · No</label>
+      </div>
+      <div data-when="ev_${r}_done" hidden>
+        ${r === 'other' ? `<label>E hlalose <span class="hint">Describe what was done</span><textarea name="ev_other_desc" maxlength="1000" style="min-height:3.5rem"></textarea></label>` : ''}
+        <div class="row four">${R.EVANG_COLS.map(([c, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span>${numIn(`ev_${r}_${c}`)}</label>`).join('')}</div>
+      </div>
+    </div>`).join('');
   const box = ([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span>${numIn(k)}</label>`;
   $('movement').innerHTML = `<div><span class="label">Ba keneng · Came in</span>${R.IN_ROWS.map(box).join('')}</div>
     <div><span class="label">Ba tsoileng · Went out</span>${R.OUT_ROWS.map(box).join('')}</div>`;
-  $('general').innerHTML = R.GEN_ROWS.map(box).join('');
+  $('general').innerHTML = R.GEN_ROWS.filter(r => !r[3]).map(box).join('');   // the rest the district fills in
   $('plants').innerHTML = `<thead><tr>${R.PLANT_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
     <tbody>${Array.from({ length: R.PLANTS }, (_, i) => `<tr>${R.PLANT_COLS.map(([k], j) =>
       `<td>${j < 2 ? `<input name="pl${i}_${k}" maxlength="120" aria-label="${k} ${i + 1}">` : numIn(`pl${i}_${k}`, `aria-label="${k} ${i + 1}"`)}</td>`).join('')}</tr>`).join('')}</tbody>`;
@@ -120,7 +134,19 @@
   $('texts').innerHTML = R.TEXTS.map(([k, s, en], i) => `<label style="margin-bottom:1rem">${i + 1}. ${e(s)} <span class="hint">${e(en)}</span><textarea name="${k}" maxlength="3000"></textarea></label>`).join('');
 
   const cq = R.currentQuarter();
-  form.year.value = cq.year; form.quarter.value = cq.quarter;
+  form.quarter.innerHTML = R.quarterOptions();
+  R.fillYears(form.year, cq.year); form.quarter.value = cq.quarter;
+
+  // Show an activity's numbers only when "Yes" is chosen; "No" empties them.
+  form.querySelectorAll('[data-when]').forEach(box => {
+    const name = box.dataset.when;
+    form.querySelectorAll(`input[name="${name}"]`).forEach(radio => radio.addEventListener('change', () => {
+      box.hidden = form[name].value !== 'yes';
+      if (box.hidden) box.querySelectorAll('input, textarea').forEach(i => (i.value = ''));
+      const first = box.querySelector('[name="pl0_place"]');   // planted: at least one place
+      if (first) first.required = !box.hidden;
+    }));
+  });
 
   // Read the form into one report object (the same shape the district adds up).
   function collect() {

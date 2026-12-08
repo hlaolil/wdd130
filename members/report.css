@@ -74,3 +74,10 @@ textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; border-co
   .sheet-wrap { margin: 0; overflow: visible; }
   .sheet { box-shadow: none; margin: 0; min-height: 0; }
 }
+.activity { padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.activity:last-child { border-bottom: 0; }
+.activity .choices { margin-bottom: .2rem; flex-wrap: wrap; }
+.activity [data-when] { margin-top: .7rem; }
+.row.four { grid-template-columns: repeat(4, 1fr); margin-top: .7rem; }
+@media (max-width: 640px) { .row.four { grid-template-columns: 1fr 1fr; } }
+.row.four > label { display: flex; flex-direction: column; justify-content: flex-end; }

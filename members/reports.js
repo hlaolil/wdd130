@@ -36,10 +36,11 @@ R.OUT_ROWS = [
   ['out_other', 'Ba tsoileng ka mabaka a mang', 'Left for other reasons'],
 ];
 R.GEN_ROWS = [
-  ['g_elders', 'Balisa: Baholo', 'Elders'],
-  ['g_ministers', 'Balisa: Baruti', 'Ministers'],
-  ['g_exhort', 'Balisa: Bakhothatsi', 'Exhorters'],
-  ['g_meet', 'Liphutheo', 'Assemblies'],
+  // The fourth item marks figures only the district fills in.
+  ['g_elders', 'Balisa: Baholo', 'Elders', true],
+  ['g_ministers', 'Balisa: Baruti', 'Ministers', true],
+  ['g_exhort', 'Balisa: Bakhothatsi', 'Exhorters', true],
+  ['g_meet', 'Liphutheo', 'Assemblies', true],
   ['g_branch', 'Makala a likereke tsa mahae', 'Branch churches'],
   ['g_cells', 'Likereke tsa matlong', 'Home cells'],
 ];
@@ -77,18 +78,36 @@ R.esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 R.num = v => { const n = Number(String(v ?? '').replace(/[^\d.\-]/g, '')); return isFinite(n) ? n : 0; };
 R.money = v => 'M ' + R.num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 R.count = v => (v === '' || v == null ? '' : String(R.num(v)));
+// The church year starts in August. "year" is the year it starts in, so
+// 2026 means 2026/27: Q1 Aug–Oct 2026, Q2 Nov 2026–Jan 2027,
+// Q3 Feb–Apr 2027, Q4 May–Jul 2027.
+R.QUARTERS = ['August – October', 'November – January', 'February – April', 'May – July'];
+R.yearLabel = y => `${y}/${String((Number(y) + 1) % 100).padStart(2, '0')}`;
 R.quarterDates = (year, q) => {
-  const y = Number(year), m = (Number(q) - 1) * 3;
-  const pad = n => String(n).padStart(2, '0');
-  const last = new Date(y, m + 3, 0).getDate();
-  return [`01/${pad(m + 1)}/${y}`, `${last}/${pad(m + 3)}/${y}`];
+  const start = new Date(Number(year), 7 + (Number(q) - 1) * 3, 1);
+  const end = new Date(start.getFullYear(), start.getMonth() + 3, 0);
+  const f = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  return [f(start), f(end)];
+};
+// Months since the church year began: Aug = 0 … Jul = 11.
+R.quarterOf = date => {
+  const m = (date.getMonth() - 7 + 12) % 12;
+  return { year: date.getFullYear() - (date.getMonth() < 7 ? 1 : 0), quarter: Math.floor(m / 3) + 1 };
 };
 R.currentQuarter = () => {
   // A report is usually written just after the quarter ends: default to the last complete one.
-  const d = new Date(); let q = Math.floor(d.getMonth() / 3); let y = d.getFullYear();
-  if (q === 0) { q = 4; y -= 1; }
-  return { year: y, quarter: q };
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 3);
+  return R.quarterOf(d);
 };
+// Fill a <select> with church years: the last few and the next one.
+R.fillYears = (select, chosen) => {
+  const now = R.quarterOf(new Date()).year;
+  const years = [];
+  for (let y = now + 1; y >= Math.min(now - 3, Number(chosen) || now); y--) years.push(y);
+  select.innerHTML = years.map(y => `<option value="${y}">${R.yearLabel(y)}</option>`).join('');
+  if (chosen) select.value = chosen;
+};
+R.quarterOptions = () => R.QUARTERS.map((m, i) => `<option value="${i + 1}">${i + 1}: ${m}</option>`).join('');
 
 // Add up the reports of many churches into one district report.
 R.consolidate = reports => {
@@ -118,6 +137,7 @@ R.render = (d, meta) => {
     return String(v || '').trim() ? `<p>${e(v)}</p>` : '<p class="blank"></p>';
   };
   const plants = d.plants || [];
+  const gen = district ? R.GEN_ROWS : R.GEN_ROWS.filter(r => !r[3]);
   const plantRows = (plants.length ? plants : [{}, {}, {}]).map((p, i) => {
     const total = ['men', 'women', 'youth', 'children'].reduce((s, k) => s + R.num(p[k]), 0);
     const place = p.place ? p.place + (district && p.church ? ` (${p.church})` : '') : '';
@@ -136,7 +156,7 @@ R.render = (d, meta) => {
   <p class="sh-sub">${district ? 'Report to the General Executive by the District' : 'Quarterly report by the local church to the District'}</p>
   <table class="meta">
     <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td><th>${district ? 'Molula setulo' : 'Molisa'}</th><td>${e(meta.leader)}</td></tr>
-    <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${e(meta.year)})</td></tr>
+    <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${R.yearLabel(meta.year)})</td></tr>
   </table>
   ${district ? `<p class="churches"><b>Likereke tse tlalehileng (${d.churches.length}):</b> ${e(d.churches.join(', '))}</p>` : ''}
 
@@ -156,8 +176,8 @@ R.render = (d, meta) => {
 
   <h3>C. Manane a akaretsang <small>General figures</small></h3>
   <table class="grid">
-    <thead><tr>${R.GEN_ROWS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
-    <tbody><tr>${R.GEN_ROWS.map(([k]) => cell(d[k])).join('')}</tr></tbody>
+    <thead><tr>${gen.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
+    <tbody><tr>${gen.map(([k]) => cell(d[k])).join('')}</tr></tbody>
   </table>
 
   <h3>E. Ho hlongoa ha likereke <small>Churches planted this quarter</small></h3>
