@@ -164,6 +164,42 @@
     }));
   });
 
+  // Put a saved report back into the form (used when the district edits one).
+  function fill(d) {
+    form.reset();
+    R.fillYears(form.year, d.year); form.quarter.value = d.quarter;
+    const flat = { ...d };
+    (d.plants || []).forEach((p, i) => R.PLANT_COLS.forEach(([k]) => (flat[`pl${i}_${k}`] = p[k] ?? '')));
+    // Choices first (choosing one shows or clears its boxes), then the values.
+    form.querySelectorAll('input[type="radio"]').forEach(r => {
+      if (flat[r.name] === r.value) { r.checked = true; r.dispatchEvent(new Event('change')); }
+    });
+    if ((d.plants || []).length && !flat.plants_done) {
+      form.querySelector('[name="plants_done"][value="yes"]').checked = true;
+      form.querySelector('[name="plants_done"]').dispatchEvent(new Event('change'));
+    }
+    Object.entries(flat).forEach(([k, v]) => {
+      if (k === 'year' || k === 'quarter' || typeof v === 'object') return;
+      form.querySelectorAll(`[name="${k}"]:not([type="radio"])`).forEach(el => (el.value = v));
+    });
+  }
+
+  // District edit mode: opened from the district page, which sends the report
+  // and its admin password by message. The reporting code is not needed then.
+  let edit = null;   // { password, original }
+  if (new URLSearchParams(location.search).has('edit') && window.opener) {
+    document.querySelector('.eyebrow').textContent = 'District edit · Ho lokisa tlaleho';
+    form.code.required = false; form.code.closest('fieldset').hidden = true;
+    form.querySelector('button[type="submit"]').textContent = 'Save report';
+    form.querySelector('.note').textContent = 'You are editing as the district. Saving replaces this church\'s report for the quarter.';
+    window.addEventListener('message', ev => {
+      if (ev.origin !== location.origin || ev.source !== window.opener || ev.data?.type !== 'edit') return;
+      edit = { password: ev.data.password, original: ev.data.original };
+      fill(ev.data.data);
+    });
+    window.opener.postMessage({ type: 'ready' }, location.origin);
+  }
+
   // Read the form into one report object (the same shape the district adds up).
   function collect() {
     const f = new FormData(form), d = {};
@@ -189,15 +225,20 @@
     btn.disabled = true; btn.textContent = 'Sending…'; msg.className = 'msg'; msg.textContent = '';
     try {
       const body = new URLSearchParams({ action: 'report', org: orgKey, code: form.code.value, website: form.website.value, report: JSON.stringify(d) });
+      if (edit) { body.set('admin', edit.password); if (edit.original) body.set('original', JSON.stringify(edit.original)); }
       const res = await fetch(REPORT_ENDPOINT, { method: 'POST', body });
       const text = await res.text();
       let json; try { json = JSON.parse(text); } catch { throw new Error('Reports are not switched on yet: the updated Apps Script still needs to be deployed as a new version.'); }
       if (json.error) throw new Error(json.error);
+      if (edit) {
+        window.opener?.postMessage({ type: 'saved', data: d, original: edit.original }, location.origin);
+        edit.original = { church: d.church, year: d.year, quarter: d.quarter };   // a second save updates the same report
+      }
       showDone(d);
     } catch (err) {
       msg.textContent = err.message.includes('fetch') ? 'The report could not be sent. Check your connection and try again.' : err.message;
       msg.className = 'msg error';
-    } finally { btn.disabled = false; btn.textContent = 'Send report to the district'; }
+    } finally { btn.disabled = false; btn.textContent = edit ? 'Save report' : 'Send report to the district'; }
   });
 
   $('print').addEventListener('click', () => window.print());

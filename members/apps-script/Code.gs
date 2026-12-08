@@ -113,11 +113,15 @@ function saveReport(p) {
   if (p.website) return json({ ok: true });     // spam trap
   const org = String(p.org || '');
   if (!TABS[org]) return json({ error: 'Unknown organisation.' });
-  const problem = checkPassword(org, 'REPORT_', p.code);
+  // A church sends with the reporting code; the district edits or adds a
+  // report with its admin password.
+  const byDistrict = !!p.admin;
+  const problem = byDistrict ? checkPassword(org, 'ADMIN_', p.admin) : checkPassword(org, 'REPORT_', p.code);
   if (problem) return json({ error: problem });
 
   let report;
   try { report = JSON.parse(String(p.report || '')); } catch (err) { return json({ error: 'The report could not be read.' }); }
+  if (byDistrict) report.editedByDistrict = new Date().toISOString().slice(0, 10);
   const raw = JSON.stringify(report);
   if (raw.length > 45000) return json({ error: 'The report is too long. Please shorten the written answers.' });
   const church = String(report.church || '').trim().slice(0, 160);
@@ -132,9 +136,14 @@ function saveReport(p) {
   try {
     const sheet = reportsSheet();
     const values = sheet.getDataRange().getDisplayValues();
-    const same = r => r[1] === org && Number(r[2]) === year && Number(r[3]) === quarter
-      && String(r[4]).replace(/^'/, '').trim().toLowerCase() === church.toLowerCase();
-    const i = values.findIndex((r, n) => n > 0 && same(r));
+    const same = (r, c, y, q) => r[1] === org && Number(r[2]) === Number(y) && Number(r[3]) === Number(q)
+      && String(r[4]).replace(/^'/, '').trim().toLowerCase() === String(c).trim().toLowerCase();
+    // When the district edits a report, find it by what it was before the edit
+    // (the church name, year or quarter may have been corrected).
+    let original = null;
+    if (byDistrict && p.original) { try { original = JSON.parse(p.original); } catch (err) { original = null; } }
+    let i = original ? values.findIndex((r, n) => n > 0 && same(r, original.church, original.year, original.quarter)) : -1;
+    if (i < 1) i = values.findIndex((r, n) => n > 0 && same(r, church, year, quarter));
     if (i > 0) sheet.getRange(i + 1, 1, 1, row.length).setValues([row]);
     else sheet.appendRow(row);
   } finally {

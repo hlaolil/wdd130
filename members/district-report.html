@@ -38,6 +38,11 @@
           <label>Report shows
             <select id="view"><option value="all">All churches added up (district report)</option></select></label>
         </div>
+        <div class="actions" style="margin-bottom:1rem">
+          <button type="button" class="btn ghost" id="edit-report" disabled>Edit this church's report</button>
+          <button type="button" class="btn ghost" id="add-report">Add a report for a church</button>
+        </div>
+        <p class="hint" style="margin-top:-.4rem">To edit, first choose the church under “Report shows”. “Add” is for a report the church gave on paper. Both open the report form in a new tab.</p>
         <span class="label">Churches that have reported</span>
         <ul class="status-list" id="reported"></ul>
         <div id="missing-wrap"><span class="label" style="margin-top:.7rem">Reported before but not yet this quarter</span>
@@ -79,6 +84,7 @@
   let all = [];            // every report for this organisation: { submitted, data }
   let orgKey = 'aglbb';
   let reapply = () => {};
+  let pw = '';
 
   // Remember the names on this device so they need typing only once.
   const NAMES = 'district-report-names';
@@ -87,9 +93,9 @@
   // pastors' credentials (shown grey; typing a number overrides it). Assemblies
   // are typed in and remembered, as they seldom change.
   const DIST_ROWS = R.GEN_ROWS.filter(r => r[3]);
-  const AUTO = R.CREDENTIALS.map(c => c[0]).filter(k => k !== 'none');
+  const AUTO = [...R.CREDENTIALS.map(c => c[0]).filter(k => k !== 'none'), 'g_meet'];
   $('district-figures').innerHTML = DIST_ROWS.map(([k, s, en]) =>
-    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}${AUTO.includes(k) ? ', counted from the pastors' : ''}</span><input type="number" min="0" id="${k}" value="${AUTO.includes(k) ? '' : R.esc(saved[k] ?? '')}"></label>`).join('');
+    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}${k === 'g_meet' ? ': local churches, counted from the reports' : ', counted from the pastors'}</span><input type="number" min="0" id="${k}"></label>`).join('');
   $('quarter').innerHTML = R.quarterOptions();
   $('district-money').innerHTML = R.DIST_MONEY.map(([k, s, en]) =>
     `<label>${R.esc(s)} <span class="hint">${R.esc(en)}</span><input type="number" min="0" step="0.01" inputmode="decimal" id="${k}"></label>`).join('');
@@ -105,8 +111,11 @@
   // The district total: churches added up, then the district's own figures on top.
   function districtTotal(rows) {
     const total = R.consolidate(rows);
+    // Liphutheo: every local church that has reported, this quarter or before.
+    const upTo = Number($('year').value) * 10 + Number($('quarter').value);
+    total.g_meet = new Set(all.filter(r => r.data.year * 10 + Number(r.data.quarter) <= upTo).map(r => key(r.data.church))).size;
     AUTO.forEach(k => { $(k).placeholder = total[k] === '' || total[k] == null ? '' : total[k]; if ($(k).value !== '') total[k] = $(k).value; });
-    ['g_meet', ...R.DIST_MONEY.map(r => r[0])].forEach(k => (total[k] = $(k).value));
+    R.DIST_MONEY.forEach(([k]) => (total[k] = $(k).value));
     $('auto-tithe').innerHTML = `Boshome from the churches, added up for you: <b>${R.money(R.num(total.f_tot) + R.num(total.f_pastor))}</b>
       <span class="hint">Tithe of tithes ${R.money(total.f_tot)} · Pastors' tithes ${R.money(total.f_pastor)}</span>`;
     return total;
@@ -123,6 +132,7 @@
       const text = await res.text();
       let json; try { json = JSON.parse(text); } catch { throw new Error('Reports are not switched on yet: the updated Apps Script still needs to be deployed as a new version.'); }
       if (json.error) throw new Error(json.error);
+      pw = $('password').value;   // kept in this tab only, for saving edits
       all = json.reports.map(r => { try { return { submitted: r.submitted, data: JSON.parse(r.report) }; } catch { return null; } }).filter(Boolean);
       $('password').value = '';
       start();
@@ -160,10 +170,13 @@
     $('missing-wrap').hidden = !before.length;
 
     // "Report shows": the district total, or any one church's own report.
-    const v = $('view').value;
+    // Keep the same church chosen when the list is rebuilt (e.g. after an edit).
+    const prev = $('view').selectedOptions[0]?.dataset.church;
     $('view').innerHTML = '<option value="all">All churches added up (district report)</option>' +
-      rows.map((r, i) => `<option value="${i}">Only: ${R.esc(r.data.church)}</option>`).join('');
-    $('view').value = rows[v] ? v : 'all';
+      rows.map((r, i) => `<option value="${i}" data-church="${R.esc(key(r.data.church))}">Only: ${R.esc(r.data.church)}</option>`).join('');
+    const again = rows.findIndex(r => key(r.data.church) === prev);
+    $('view').value = again >= 0 ? String(again) : 'all';
+    $('edit-report').disabled = $('view').value === 'all';
     draw();
   }
 
@@ -182,8 +195,37 @@
   }
 
   ['year', 'quarter'].forEach(id => $(id).addEventListener('change', refresh));
-  $('view').addEventListener('change', draw);
-  const kept = ['place', 'leader', 'secretary', 'g_meet'];
+  $('view').addEventListener('change', () => { $('edit-report').disabled = $('view').value === 'all'; draw(); });
+
+  // ---------- Editing or adding a church's report ----------
+  // The form opens in a new tab; the report and password go to it by message,
+  // and the saved report comes back the same way, so nothing needs reloading.
+  let editWin = null, editing = null;
+  function openEditor(data, original) {
+    editing = { data, original };
+    editWin = window.open('report.html?edit', '_blank');
+    if (!editWin) alert('Please allow pop-ups for this page, then try again.');
+  }
+  $('edit-report').addEventListener('click', () => {
+    const r = thisQuarter()[$('view').value]; if (!r) return;
+    openEditor(r.data, { church: r.data.church, year: r.data.year, quarter: r.data.quarter });
+  });
+  $('add-report').addEventListener('click', () => openEditor({ year: $('year').value, quarter: $('quarter').value }, null));
+  window.addEventListener('message', ev => {
+    if (ev.origin !== location.origin || !editWin || ev.source !== editWin) return;
+    if (ev.data?.type === 'ready' && editing) {
+      editWin.postMessage({ type: 'edit', data: editing.data, original: editing.original, password: pw }, location.origin);
+    }
+    if (ev.data?.type === 'saved') {
+      const o = ev.data.original, d = ev.data.data;
+      const match = (r, c, y, q) => key(r.data.church) === key(c) && String(r.data.year) === String(y) && String(r.data.quarter) === String(q);
+      all = all.filter(r => !(o && match(r, o.church, o.year, o.quarter)) && !match(r, d.church, d.year, d.quarter));
+      all.push({ submitted: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' (district)', data: d });
+      editing = { data: d, original: { church: d.church, year: d.year, quarter: d.quarter } };
+      refresh();
+    }
+  });
+  const kept = ['place', 'leader', 'secretary'];
   kept.forEach(id => $(id).addEventListener('input', () => {
     localStorage.setItem(NAMES, JSON.stringify(Object.fromEntries(kept.map(k => [k, $(k).value]))));
     draw();
