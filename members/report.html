@@ -43,13 +43,13 @@
         <div id="evang"></div>
       </fieldset>
 
-      <fieldset data-church-only>
+      <fieldset data-church-only data-final>
         <legend>B. Manane a batho kahar'a nako ena · People who came and left</legend>
         <p class="note">For each one, say first whether it happened this quarter.</p>
         <div class="row two" id="movement"></div>
       </fieldset>
 
-      <fieldset data-church-only>
+      <fieldset data-church-only data-final>
         <legend>C. Manane a akaretsang · General figures</legend>
         <p class="note">For each one, say first whether your church has any.</p>
         <div class="row two" id="general"></div>
@@ -141,9 +141,12 @@
   $('movement').innerHTML = `<div><span class="label">Ba keneng kotareng ena · Who came in this quarter</span>${R.IN_ROWS.map(happened).join('')}</div>
     <div><span class="label">Ba tsoileng kotareng ena · Who left this quarter</span>${R.OUT_ROWS.map(happened).join('')}</div>`;
   $('general').innerHTML = R.GEN_ROWS.filter(r => !r[3]).map(r => `<div>${happened(r)}</div>`).join('');   // the rest the district fills in
-  $('plants').innerHTML = `<thead><tr>${R.PLANT_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
-    <tbody>${Array.from({ length: R.PLANTS }, (_, i) => `<tr>${R.PLANT_COLS.map(([k], j) =>
-      `<td>${j < 2 ? `<input name="pl${i}_${k}" maxlength="120" aria-label="${k} ${i + 1}">` : numIn(`pl${i}_${k}`, `aria-label="${k} ${i + 1}"`)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('plants').innerHTML = `<thead><tr>${R.PLANT_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead><tbody></tbody>`;
+  const plantRow = i => `<tr>${R.PLANT_COLS.map(([k], j) =>
+      `<td>${j < 2 ? `<input name="pl${i}_${k}" maxlength="160" aria-label="${k} ${i + 1}">` : numIn(`pl${i}_${k}`, `aria-label="${k} ${i + 1}"`)}</td>`).join('')}</tr>`;
+  const plantRows = () => $('plants').tBodies[0].rows.length;
+  const addPlantRows = n => { while (plantRows() < n) $('plants').tBodies[0].insertAdjacentHTML('beforeend', plantRow(plantRows())); };
+  addPlantRows(R.PLANTS);
   $('money').innerHTML = R.CHURCH_MONEY.map(([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span><input type="number" name="${k}" min="0" step="0.01" inputmode="decimal"></label>`).join('');
   $('texts').innerHTML = R.TEXTS.map(([k, s, en], i) => `<label style="margin-bottom:1rem">${i + 1}. ${e(s)} <span class="hint">${e(en)}</span><textarea name="${k}" maxlength="3000"></textarea></label>`).join('');
 
@@ -167,6 +170,7 @@
   // Put a saved report back into the form (used when the district edits one).
   function fill(d) {
     form.reset();
+    addPlantRows((d.plants || []).length);   // the district's copy can list more than five
     R.fillYears(form.year, d.year); form.quarter.value = d.quarter;
     const flat = { ...d };
     (d.plants || []).forEach((p, i) => R.PLANT_COLS.forEach(([k]) => (flat[`pl${i}_${k}`] = p[k] ?? '')));
@@ -194,7 +198,18 @@
     form.querySelector('.note').textContent = 'You are editing as the district. Saving replaces this church\'s report for the quarter.';
     window.addEventListener('message', ev => {
       if (ev.origin !== location.origin || ev.source !== window.opener || ev.data?.type !== 'edit') return;
-      edit = { password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn };
+      edit = { password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn, districtFinal: !!ev.data.data.districtFinal };
+      if (edit.districtFinal) {
+        // The whole district report, already added up: everything can be changed.
+        document.querySelector('.eyebrow').textContent = 'Edit the district report · Ho lokisa tlaleho ea setereke';
+        form.querySelector('.note').textContent = 'These are the churches\' reports added up (with the district\'s own activities). Change anything that needs correcting and save: the district report will use this version. Balisa, Liphutheo and the finances are on the district page.';
+        form.querySelector('legend').textContent = 'Kotara · Quarter';
+        form.querySelectorAll('[data-church-only]:not([data-final])').forEach(part => {
+          part.hidden = true;
+          part.querySelectorAll('input, select, textarea').forEach(i => (i.disabled = true));
+        });
+        form.querySelectorAll('textarea').forEach(t => t.removeAttribute('maxlength'));
+      }
       if (edit.districtOwn) {
         // The district's own activities: only evangelism, church planting and plans.
         // Disabled parts are skipped when checking and sending the form.
@@ -216,7 +231,8 @@
     const f = new FormData(form), d = {};
     for (const [k, v] of f) if (!/^pl\d_|^code$|^website$/.test(k)) d[k] = String(v).trim();
     if (edit?.districtOwn) { d.church = R.DISTRICT_OWN; d.districtOwn = true; }
-    d.plants = Array.from({ length: R.PLANTS }, (_, i) => Object.fromEntries(R.PLANT_COLS.map(([k]) => [k, String(f.get(`pl${i}_${k}`) || '').trim()])))
+    if (edit?.districtFinal) { d.church = R.DISTRICT_FINAL; d.districtFinal = true; }
+    d.plants = Array.from({ length: plantRows() }, (_, i) => Object.fromEntries(R.PLANT_COLS.map(([k]) => [k, String(f.get(`pl${i}_${k}`) || '').trim()])))
       .filter(p => p.place);
     return d;
   }

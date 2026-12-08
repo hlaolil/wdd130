@@ -126,6 +126,8 @@ R.quarterOptions = () => R.QUARTERS.map((m, i) => `<option value="${i + 1}">${i 
 // Add up the reports of many churches into one district report.
 // The district's own activities are saved as one more report, under this name.
 R.DISTRICT_OWN = 'Setereke';
+// The district's edited copy of the whole district report is saved under this name.
+R.DISTRICT_FINAL = 'Setereke: tlaleho e lokisitsoeng';
 
 R.consolidate = reports => {
   // The district's own activities first, so its plans read before the churches'.

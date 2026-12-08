@@ -44,6 +44,13 @@
           <button type="button" class="btn ghost" id="own-report">District's own activities</button>
         </div>
         <p class="auto" id="own-status"></p>
+        <div class="auto" id="final-box">
+          <p id="final-status" style="margin:0 0 .6rem"></p>
+          <div class="actions">
+            <button type="button" class="btn navy" id="final-report">Edit the district report</button>
+            <button type="button" class="btn ghost" id="final-reset" hidden>Start again from the church reports</button>
+          </div>
+        </div>
         <p class="hint" style="margin-top:-.4rem">To edit, first choose the church under “Report shows”. “Add” is for a report the church gave on paper. All three open the report form in a new tab. “District's own activities” is for evangelism, church planting and plans the district did itself; they are added to the churches' totals.</p>
         <span class="label">Churches that have reported</span>
         <ul class="status-list" id="reported"></ul>
@@ -115,7 +122,7 @@
     const total = R.consolidate(rows);
     // Liphutheo: every local church that has reported, this quarter or before.
     const upTo = Number($('year').value) * 10 + Number($('quarter').value);
-    total.g_meet = new Set(all.filter(r => !r.data.districtOwn && r.data.year * 10 + Number(r.data.quarter) <= upTo).map(r => key(r.data.church))).size;
+    total.g_meet = new Set(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && r.data.year * 10 + Number(r.data.quarter) <= upTo).map(r => key(r.data.church))).size;
     AUTO.forEach(k => { $(k).placeholder = total[k] === '' || total[k] == null ? '' : total[k]; if ($(k).value !== '') total[k] = $(k).value; });
     R.DIST_MONEY.forEach(([k]) => (total[k] = $(k).value));
     $('auto-tithe').innerHTML = `Boshome from the churches, added up for you: <b>${R.money(R.num(total.f_tot) + R.num(total.f_pastor))}</b>
@@ -159,8 +166,21 @@
 
   const key = s => String(s || '').trim().toLowerCase();
   const inQuarter = () => all.filter(r => String(r.data.year) === $('year').value && String(r.data.quarter) === $('quarter').value);
-  const thisQuarter = () => inQuarter().filter(r => !r.data.districtOwn);   // the churches
+  const thisQuarter = () => inQuarter().filter(r => !r.data.districtOwn && !r.data.districtFinal);   // the churches
   const ownThisQuarter = () => inQuarter().find(r => r.data.districtOwn);   // the district's own activities
+  const finalThisQuarter = () => inQuarter().find(r => r.data.districtFinal && !r.data.discarded);   // the district's edited copy
+  // The churches (and the district's own activities) added up, before any edit.
+  const added = () => { const own = ownThisQuarter(); return [...(own ? [own.data] : []), ...thisQuarter().map(r => r.data)]; };
+  // The parts of the report the edited copy replaces.
+  const FINAL_KEYS = [...R.EVANG_ROWS.flatMap(([r]) => R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`)), ...R.IN_ROWS.map(r => r[0]),
+    ...R.OUT_ROWS.map(r => r[0]), ...R.GEN_ROWS.filter(r => !r[3]).map(r => r[0]), 'ev_other_desc', 'plants', ...R.TEXTS.map(r => r[0])];
+  // The district report as it will print: added up, the district's figures, then the edited copy on top.
+  function reportTotal() {
+    const total = districtTotal(added());
+    const fin = finalThisQuarter();
+    if (fin) FINAL_KEYS.forEach(k => (total[k] = fin.data[k] ?? (k === 'plants' ? [] : '')));
+    return total;
+  }
 
   function refresh() {
     loadQuarter();
@@ -169,7 +189,14 @@
     $('own-status').innerHTML = ownThisQuarter()
       ? "District's own activities for this quarter: <b>entered</b>. They are included in the district report."
       : "District's own activities for this quarter: <b>none entered</b>. Use the button above if the district did any evangelism or planting itself.";
-    const before = [...new Map(all.filter(r => !r.data.districtOwn && !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
+    const fin = finalThisQuarter();
+    const changedSince = fin && inQuarter().some(r => r !== fin && !r.data.districtFinal && String(r.submitted).slice(0, 19) > String(fin.submitted).slice(0, 19));
+    $('final-status').innerHTML = fin
+      ? `The district report uses <b>your edited version</b> (saved ${R.esc(String(fin.submitted).slice(0, 16))}).` +
+        (changedSince ? ' <b style="color:#8a5a00">A report has changed since then:</b> edit again to check it, or start again from the church reports.' : '')
+      : 'The district report is the church reports added up. To correct anything in it, edit it here; your version is saved and used from then on.';
+    $('final-reset').hidden = !fin;
+    const before = [...new Map(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
     $('reported').innerHTML = rows.length
       ? rows.map(r => `<li title="Sent ${R.esc(r.submitted)}">${R.esc(r.data.church)}</li>`).join('')
       : '<li class="missing">None yet for this quarter</li>';
@@ -191,9 +218,8 @@
     const rows = thisQuarter().map(r => r.data);
     const v = $('view').value;
     const meta = { year: $('year').value, quarter: $('quarter').value, date: new Date().toLocaleDateString('en-GB'), secretary: $('secretary').value };
-    const own = ownThisQuarter();
     if (v === 'all') {
-      const total = districtTotal(own ? [own.data, ...rows] : rows);
+      const total = reportTotal();
       $('sheet').innerHTML = R.render(total, { ...meta, kind: 'district', place: $('place').value, leader: $('leader').value });
     } else {
       const d = rows[v];
@@ -223,6 +249,32 @@
     if (own) openEditor(own.data, { church: own.data.church, year: own.data.year, quarter: own.data.quarter });
     else openEditor({ districtOwn: true, year: $('year').value, quarter: $('quarter').value }, null);
   });
+  // Edit the whole district report: open the form filled with the totals
+  // (or with the edited copy, if there is one).
+  $('final-report').addEventListener('click', () => {
+    const fin = finalThisQuarter();
+    if (fin) return openEditor(fin.data, { church: fin.data.church, year: fin.data.year, quarter: fin.data.quarter });
+    const t = districtTotal(added());
+    const d = { districtFinal: true, year: $('year').value, quarter: $('quarter').value, plants: t.plants.map(p => ({ ...p, church: '', place: p.church ? `${p.place} (${p.church})` : p.place })) };
+    FINAL_KEYS.forEach(k => { if (k !== 'plants') d[k] = Array.isArray(t[k]) ? t[k].map(x => `${x.church}: ${x.text}`).join('\n\n') : (t[k] ?? ''); });
+    const yes = keys => (keys.some(k => R.num(d[k]) > 0) ? 'yes' : 'no');
+    R.EVANG_ROWS.forEach(([r]) => (d[`ev_${r}_done`] = r === 'other' && d.ev_other_desc ? 'yes' : yes(R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`))));
+    [...R.IN_ROWS, ...R.OUT_ROWS, ...R.GEN_ROWS.filter(r => !r[3])].forEach(([k]) => (d[`${k}_done`] = yes([k])));
+    d.plants_done = d.plants.length ? 'yes' : 'no';
+    openEditor(d, null);
+  });
+  // Throw the edited copy away: it is saved as discarded, and the totals come back.
+  $('final-reset').addEventListener('click', async () => {
+    const fin = finalThisQuarter(); if (!fin) return;
+    if (!confirm('Throw away your edited version of the district report and use the church reports added up again?')) return;
+    const d = { church: R.DISTRICT_FINAL, districtFinal: true, discarded: true, year: fin.data.year, quarter: fin.data.quarter };
+    try {
+      const body = new URLSearchParams({ action: 'report', org: orgKey, admin: pw, report: JSON.stringify(d), original: JSON.stringify({ church: d.church, year: d.year, quarter: d.quarter }) });
+      const json = JSON.parse(await (await fetch(REPORT_ENDPOINT, { method: 'POST', body })).text());
+      if (json.error) throw new Error(json.error);
+      fin.data = d; refresh();
+    } catch (err) { alert('Could not save: ' + err.message); }
+  });
   $('add-report').addEventListener('click', () => openEditor({ year: $('year').value, quarter: $('quarter').value }, null));
   window.addEventListener('message', ev => {
     if (ev.origin !== location.origin || !editWin || ev.source !== editWin) return;
@@ -233,7 +285,7 @@
       const o = ev.data.original, d = ev.data.data;
       const match = (r, c, y, q) => key(r.data.church) === key(c) && String(r.data.year) === String(y) && String(r.data.quarter) === String(q);
       all = all.filter(r => !(o && match(r, o.church, o.year, o.quarter)) && !match(r, d.church, d.year, d.quarter));
-      all.push({ submitted: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' (district)', data: d });
+      all.push({ submitted: new Date().toISOString().slice(0, 19).replace('T', ' ') + ' (district)', data: d });
       editing = { data: d, original: { church: d.church, year: d.year, quarter: d.quarter } };
       refresh();
     }
@@ -254,9 +306,8 @@
 
   // One row per church plus the district total, every figure in its own column.
   $('csv').addEventListener('click', () => {
-    const own = ownThisQuarter();
-    const rows = [...(own ? [own.data] : []), ...thisQuarter().map(r => r.data)];
-    const total = districtTotal(rows);
+    const rows = added();
+    const total = reportTotal();
     const head = ['Church', 'Pastor', 'Credential', ...R.NUMBERS, 'Churches planted'];
     const line = (name, pastor, cred, d, planted) => [name, pastor, cred, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
     const data = [head, ...rows.map(d => line(d.church, d.pastor, R.credLabel(d.credential), d, (d.plants || []).length)), line('DISTRICT TOTAL', '', '', total, total.plants.length)];
