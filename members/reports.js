@@ -124,7 +124,13 @@ R.fillYears = (select, chosen) => {
 R.quarterOptions = () => R.QUARTERS.map((m, i) => `<option value="${i + 1}">${i + 1}: ${m}</option>`).join('');
 
 // Add up the reports of many churches into one district report.
+// The district's own activities are saved as one more report, under this name.
+R.DISTRICT_OWN = 'Setereke';
+
 R.consolidate = reports => {
+  // The district's own activities first, so its plans read before the churches'.
+  reports = [...reports.filter(r => r.districtOwn), ...reports.filter(r => !r.districtOwn)];
+  const churches = reports.filter(r => !r.districtOwn);
   const out = {};
   R.NUMBERS.forEach(k => {
     const any = reports.some(r => r[k] !== '' && r[k] != null);
@@ -134,10 +140,10 @@ R.consolidate = reports => {
   const join = k => reports.filter(r => String(r[k] || '').trim()).map(r => ({ church: r.church, text: r[k] }));
   out.ev_other_desc = join('ev_other_desc');
   R.TEXTS.forEach(([k]) => (out[k] = join(k)));
-  out.churches = reports.map(r => r.church);
+  out.churches = churches.map(r => r.church);
   // Count the pastors by credential (older reports without one are left out).
   if (reports.some(r => r.credential)) R.CREDENTIALS.filter(c => c[0] !== 'none').forEach(([k]) => (out[k] = reports.filter(r => r.credential === k).length));
-  out.tithes = reports.map(r => ({ church: r.church, tot: r.f_tot, pastor: r.f_pastor }));
+  out.tithes = churches.map(r => ({ church: r.church, tot: r.f_tot, pastor: r.f_pastor }));
   return out;
 };
 

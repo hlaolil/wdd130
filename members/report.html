@@ -23,11 +23,11 @@
 
       <fieldset>
         <legend>Kereke le kotara · Church and quarter</legend>
-        <div class="row two">
+        <div class="row two" data-church-only>
           <label>Kereke <span class="hint">Church name and village/town</span> <span class="req">*</span><input name="church" required maxlength="160"></label>
           <label>Molisa <span class="hint">Pastor</span> <span class="req">*</span><input name="pastor" required maxlength="120"></label>
         </div>
-        <div class="row">
+        <div class="row" data-church-only>
           <span class="label">Boemo ba molisa <span class="hint">Which credential does the pastor hold?</span> <span class="req">*</span></span>
           <div class="choices" id="credential"></div>
         </div>
@@ -43,13 +43,13 @@
         <div id="evang"></div>
       </fieldset>
 
-      <fieldset>
+      <fieldset data-church-only>
         <legend>B. Manane a batho kahar'a nako ena · People who came and left</legend>
         <p class="note">For each one, say first whether it happened this quarter.</p>
         <div class="row two" id="movement"></div>
       </fieldset>
 
-      <fieldset>
+      <fieldset data-church-only>
         <legend>C. Manane a akaretsang · General figures</legend>
         <p class="note">For each one, say first whether your church has any.</p>
         <div class="row two" id="general"></div>
@@ -67,7 +67,7 @@
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset data-church-only>
         <legend>F. Lichelete · Money sent to the district (Maloti)</legend>
         <div class="row two" id="money"></div>
       </fieldset>
@@ -194,7 +194,18 @@
     form.querySelector('.note').textContent = 'You are editing as the district. Saving replaces this church\'s report for the quarter.';
     window.addEventListener('message', ev => {
       if (ev.origin !== location.origin || ev.source !== window.opener || ev.data?.type !== 'edit') return;
-      edit = { password: ev.data.password, original: ev.data.original };
+      edit = { password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn };
+      if (edit.districtOwn) {
+        // The district's own activities: only evangelism, church planting and plans.
+        // Disabled parts are skipped when checking and sending the form.
+        document.querySelector('.eyebrow').textContent = "District's own activities · Mesebetsi ea setereke";
+        form.querySelector('.note').textContent = 'Enter only what the district did itself (not what the churches report). It is added to the churches\' totals in the district report.';
+        form.querySelector('legend').textContent = 'Kotara · Quarter';
+        form.querySelectorAll('[data-church-only]').forEach(part => {
+          part.hidden = true;
+          part.querySelectorAll('input, select, textarea').forEach(i => (i.disabled = true));
+        });
+      }
       fill(ev.data.data);
     });
     window.opener.postMessage({ type: 'ready' }, location.origin);
@@ -204,6 +215,7 @@
   function collect() {
     const f = new FormData(form), d = {};
     for (const [k, v] of f) if (!/^pl\d_|^code$|^website$/.test(k)) d[k] = String(v).trim();
+    if (edit?.districtOwn) { d.church = R.DISTRICT_OWN; d.districtOwn = true; }
     d.plants = Array.from({ length: R.PLANTS }, (_, i) => Object.fromEntries(R.PLANT_COLS.map(([k]) => [k, String(f.get(`pl${i}_${k}`) || '').trim()])))
       .filter(p => p.place);
     return d;

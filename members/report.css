@@ -1,4 +1,5 @@
 /* Quarterly reports: form layout, signing panel and the printable A4 sheet. */
+[hidden] { display: none !important; }
 main.wide { max-width: 1000px; }
 .grid-in { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .grid-in th, .grid-in td { padding: .35rem .3rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
