@@ -41,6 +41,7 @@
 
       <fieldset>
         <legend>B. Manane a batho kahar'a nako ena · People who came and left</legend>
+        <p class="note">For each one, say first whether it happened this quarter.</p>
         <div class="row two" id="movement"></div>
       </fieldset>
 
@@ -123,8 +124,18 @@
       </div>
     </div>`).join('');
   const box = ([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span>${numIn(k)}</label>`;
-  $('movement').innerHTML = `<div><span class="label">Ba keneng · Came in</span>${R.IN_ROWS.map(box).join('')}</div>
-    <div><span class="label">Ba tsoileng · Went out</span>${R.OUT_ROWS.map(box).join('')}</div>`;
+  // Each kind of movement: "Did it happen?" first; the number shows only after "Yes".
+  const happened = ([k, s, en]) => `
+    <div class="activity">
+      <span class="label">${e(s)} <span class="hint">${e(en)}</span></span>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="${k}_done" value="yes" required> E · Yes</label>
+        <label class="choice"><input type="radio" name="${k}_done" value="no"> Che · No</label>
+      </div>
+      <div data-when="${k}_done" hidden><label>Lenane <span class="hint">How many?</span>${numIn(k)}</label></div>
+    </div>`;
+  $('movement').innerHTML = `<div><span class="label">Ba keneng kotareng ena · Who came in this quarter</span>${R.IN_ROWS.map(happened).join('')}</div>
+    <div><span class="label">Ba tsoileng kotareng ena · Who left this quarter</span>${R.OUT_ROWS.map(happened).join('')}</div>`;
   $('general').innerHTML = R.GEN_ROWS.filter(r => !r[3]).map(box).join('');   // the rest the district fills in
   $('plants').innerHTML = `<thead><tr>${R.PLANT_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
     <tbody>${Array.from({ length: R.PLANTS }, (_, i) => `<tr>${R.PLANT_COLS.map(([k], j) =>

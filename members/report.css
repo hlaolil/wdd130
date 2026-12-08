@@ -81,3 +81,5 @@ textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; border-co
 .row.four { grid-template-columns: repeat(4, 1fr); margin-top: .7rem; }
 @media (max-width: 640px) { .row.four { grid-template-columns: 1fr 1fr; } }
 .row.four > label { display: flex; flex-direction: column; justify-content: flex-end; }
+#movement > div > .label { color: var(--navy); font-weight: 600; }
+#movement [data-when] label { max-width: 12rem; }
