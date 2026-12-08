@@ -169,7 +169,6 @@ R.render = (d, meta) => {
   }).join('');
   const pair = rows => rows.map(([k, s, en]) => `<td>${e(s)}<small>${e(en)}</small></td>${cell(d[k])}`);
   const inC = pair(R.IN_ROWS), outC = pair(R.OUT_ROWS);
-  const sum = keys => keys.reduce((s, k) => s + R.num(d[k]), 0);
 
   return `
   <img class="lh-img" src="agl-header.png" alt="Assemblies of God – Lesotho. P.O. Box 130, Maseru 100, Lesotho. (00266) 22320685">
@@ -179,20 +178,17 @@ R.render = (d, meta) => {
     <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td>${district ? `<th>Molula setulo</th><td>${e(meta.leader)}</td>` : `<th>Boemo ba molisa</th><td>${e(R.credLabel(d.credential))}</td>`}</tr>
     <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${R.yearLabel(meta.year)})</td></tr>
   </table>
-  ${district ? `<p class="churches"><b>Likereke tse tlalehileng (${d.churches.length}):</b> ${e(d.churches.join(', '))}</p>` : ''}
 
   <h3>A. Mats'olo a khapo ea meea <small>Evangelism</small></h3>
   <table class="grid">
     <thead><tr><th>Sebaka / nako</th>${R.EVANG_COLS.map(([, s, en]) => `<th>${e(s)}<small>${e(en)}</small></th>`).join('')}</tr></thead>
-    <tbody>${R.EVANG_ROWS.map(([r, label]) => `<tr><td>${e(label)}${r === 'other' ? text(d.ev_other_desc) : ''}</td>${R.EVANG_COLS.map(([c]) => cell(d[`ev_${r}_${c}`])).join('')}</tr>`).join('')}
-    <tr class="tot"><td>Kakaretso <small>Total</small></td>${R.EVANG_COLS.map(([c]) => `<td class="n">${sum(R.EVANG_ROWS.map(([r]) => `ev_${r}_${c}`))}</td>`).join('')}</tr></tbody>
+    <tbody>${R.EVANG_ROWS.map(([r, label]) => `<tr><td>${e(label)}${r === 'other' ? text(d.ev_other_desc) : ''}</td>${R.EVANG_COLS.map(([c]) => cell(d[`ev_${r}_${c}`])).join('')}</tr>`).join('')}</tbody>
   </table>
 
   <h3>B. Manane a batho kahar'a nako ena <small>Membership movement</small></h3>
   <table class="grid">
     <thead><tr><th>Ba keneng <small>Came in</small></th><th>Lenane</th><th>Ba tsoileng <small>Went out</small></th><th>Lenane</th></tr></thead>
-    <tbody>${inC.map((c, i) => `<tr>${c}${outC[i]}</tr>`).join('')}
-    <tr class="tot"><td>Kakaretso</td><td class="n">${sum(R.IN_ROWS.map(r => r[0]))}</td><td>Kakaretso</td><td class="n">${sum(R.OUT_ROWS.map(r => r[0]))}</td></tr></tbody>
+    <tbody>${inC.map((c, i) => `<tr>${c}${outC[i]}</tr>`).join('')}</tbody>
   </table>
 
   <h3>C. Manane a akaretsang <small>General figures</small></h3>
