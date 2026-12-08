@@ -145,7 +145,6 @@ R.consolidate = reports => {
   out.churches = churches.map(r => r.church);
   // Count the pastors by credential (older reports without one are left out).
   if (reports.some(r => r.credential)) R.CREDENTIALS.filter(c => c[0] !== 'none').forEach(([k]) => (out[k] = reports.filter(r => r.credential === k).length));
-  out.tithes = churches.map(r => ({ church: r.church, tot: r.f_tot, pastor: r.f_pastor }));
   return out;
 };
 
@@ -215,12 +214,7 @@ R.render = (d, meta) => {
       <tr><td>2. E setseng <small>Balance</small></td><td class="n"><b>${R.money(R.num(d.f_bank) + R.num(d.f_mpesa) + R.num(d.f_ecocash) + R.num(d.f_cash))}</b></td><td>Bankeng <small>Bank</small></td><td class="n">${R.money(d.f_bank)}</td><td>M-Pesa / EcoCash / Matsohong</td><td class="n">${R.money(d.f_mpesa)}<br>${R.money(d.f_ecocash)}<br>${R.money(d.f_cash)}</td></tr>
     </tbody>
   </table>
-  ${(d.tithes || []).length ? `<h4>Boshome ka kereke <small>Tithes received from each church</small></h4>
-  <table class="grid">
-    <thead><tr><th>Kereke</th><th>Boshome ba boshome</th><th>Boshome ba molisa</th><th>Kakaretso</th></tr></thead>
-    <tbody>${d.tithes.map(t => `<tr><td>${e(t.church)}</td><td class="n">${R.money(t.tot)}</td><td class="n">${R.money(t.pastor)}</td><td class="n">${R.money(R.num(t.tot) + R.num(t.pastor))}</td></tr>`).join('')}
-    <tr class="tot"><td>Kakaretso</td><td class="n">${R.money(d.f_tot)}</td><td class="n">${R.money(d.f_pastor)}</td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}</td></tr></tbody>
-  </table>` : ''}` : `<table class="grid money">
+` : `<table class="grid money">
     <tbody>
       ${R.CHURCH_MONEY.map(([k, s, en]) => `<tr><td>${e(s)}<small>${e(en)}</small></td><td class="n">${R.money(d[k])}</td></tr>`).join('')}
       <tr class="tot"><td>Kakaretso e romeloang setereke <small>Total sent to the district</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}</td></tr>
