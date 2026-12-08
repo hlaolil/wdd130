@@ -51,9 +51,11 @@
           <label>Molula setulo · Chairperson<input id="leader" maxlength="120"></label>
           <label>Mongoli · Secretary<input id="secretary" maxlength="120"></label>
         </div>
-        <span class="label">C. Figures only the district fills in</span>
+        <p class="note">Everything else on the report is added up from the churches' reports. Boxes showing a grey number are worked out for you too: leave them empty to use that number, or type one to change it.</p>
+        <span class="label">C. Balisa le liphutheo</span>
         <div class="row four" id="district-figures"></div>
-        <span class="label">F. District finances for this quarter <span class="hint">Tithes come from the churches' reports; fill in the district's own figures here</span></span>
+        <span class="label">F. District finances for this quarter</span>
+        <p class="auto" id="auto-tithe"></p>
         <div class="row four" id="district-money"></div>
       </div>
 
@@ -81,20 +83,34 @@
   // Remember the names on this device so they need typing only once.
   const NAMES = 'district-report-names';
   const saved = JSON.parse(localStorage.getItem(NAMES) || '{}');
-  // District-only figures (elders, ministers, exhorters, assemblies), also remembered on this device.
+  // District-only figures. Elders, ministers and exhorters are counted from the
+  // pastors' credentials (shown grey; typing a number overrides it). Assemblies
+  // are typed in and remembered, as they seldom change.
   const DIST_ROWS = R.GEN_ROWS.filter(r => r[3]);
+  const AUTO = R.CREDENTIALS.map(c => c[0]).filter(k => k !== 'none');
   $('district-figures').innerHTML = DIST_ROWS.map(([k, s, en]) =>
-    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}</span><input type="number" min="0" id="${k}" value="${R.esc(saved[k] ?? '')}"></label>`).join('');
+    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}${AUTO.includes(k) ? ', counted from the pastors' : ''}</span><input type="number" min="0" id="${k}" value="${AUTO.includes(k) ? '' : R.esc(saved[k] ?? '')}"></label>`).join('');
   $('quarter').innerHTML = R.quarterOptions();
-  // District finances change every quarter, so they are remembered per quarter.
   $('district-money').innerHTML = R.DIST_MONEY.map(([k, s, en]) =>
     `<label>${R.esc(s)} <span class="hint">${R.esc(en)}</span><input type="number" min="0" step="0.01" inputmode="decimal" id="${k}"></label>`).join('');
-  const moneyKey = () => `district-money-${$('year').value}-${$('quarter').value}`;
-  const loadMoney = () => { const m = JSON.parse(localStorage.getItem(moneyKey()) || '{}'); R.DIST_MONEY.forEach(([k]) => ($(k).value = m[k] ?? '')); };
-  R.DIST_MONEY.forEach(([k]) => $(k).addEventListener('input', () => {
-    localStorage.setItem(moneyKey(), JSON.stringify(Object.fromEntries(R.DIST_MONEY.map(([m]) => [m, $(m).value]))));
+  // Figures that change every quarter (finances and any override of the counts)
+  // are remembered per quarter on this device.
+  const PER_Q = [...AUTO, ...R.DIST_MONEY.map(r => r[0])];
+  const qKey = () => `district-money-${$('year').value}-${$('quarter').value}`;
+  const loadQuarter = () => { const m = JSON.parse(localStorage.getItem(qKey()) || '{}'); PER_Q.forEach(k => ($(k).value = m[k] ?? '')); };
+  PER_Q.forEach(k => $(k).addEventListener('input', () => {
+    localStorage.setItem(qKey(), JSON.stringify(Object.fromEntries(PER_Q.map(m => [m, $(m).value]))));
     draw();
   }));
+  // The district total: churches added up, then the district's own figures on top.
+  function districtTotal(rows) {
+    const total = R.consolidate(rows);
+    AUTO.forEach(k => { $(k).placeholder = total[k] === '' || total[k] == null ? '' : total[k]; if ($(k).value !== '') total[k] = $(k).value; });
+    ['g_meet', ...R.DIST_MONEY.map(r => r[0])].forEach(k => (total[k] = $(k).value));
+    $('auto-tithe').innerHTML = `Boshome from the churches, added up for you: <b>${R.money(R.num(total.f_tot) + R.num(total.f_pastor))}</b>
+      <span class="hint">Tithe of tithes ${R.money(total.f_tot)} · Pastors' tithes ${R.money(total.f_pastor)}</span>`;
+    return total;
+  }
 
   $('login').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -133,7 +149,7 @@
   const thisQuarter = () => all.filter(r => String(r.data.year) === $('year').value && String(r.data.quarter) === $('quarter').value);
 
   function refresh() {
-    loadMoney();
+    loadQuarter();
     const rows = thisQuarter();
     const names = new Set(rows.map(r => key(r.data.church)));
     const before = [...new Map(all.filter(r => !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
@@ -156,8 +172,7 @@
     const v = $('view').value;
     const meta = { year: $('year').value, quarter: $('quarter').value, date: new Date().toLocaleDateString('en-GB'), secretary: $('secretary').value };
     if (v === 'all') {
-      const total = R.consolidate(rows);
-      [...DIST_ROWS, ...R.DIST_MONEY].forEach(([k]) => (total[k] = $(k).value));
+      const total = districtTotal(rows);
       $('sheet').innerHTML = R.render(total, { ...meta, kind: 'district', place: $('place').value, leader: $('leader').value });
     } else {
       const d = rows[v];
@@ -168,7 +183,7 @@
 
   ['year', 'quarter'].forEach(id => $(id).addEventListener('change', refresh));
   $('view').addEventListener('change', draw);
-  const kept = ['place', 'leader', 'secretary', ...DIST_ROWS.map(r => r[0])];
+  const kept = ['place', 'leader', 'secretary', 'g_meet'];
   kept.forEach(id => $(id).addEventListener('input', () => {
     localStorage.setItem(NAMES, JSON.stringify(Object.fromEntries(kept.map(k => [k, $(k).value]))));
     draw();
@@ -185,11 +200,10 @@
   // One row per church plus the district total, every figure in its own column.
   $('csv').addEventListener('click', () => {
     const rows = thisQuarter().map(r => r.data);
-    const total = R.consolidate(rows);
-    [...DIST_ROWS, ...R.DIST_MONEY].forEach(([k]) => (total[k] = $(k).value));
-    const head = ['Church', 'Pastor', ...R.NUMBERS, 'Churches planted'];
-    const line = (name, pastor, d, planted) => [name, pastor, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
-    const data = [head, ...rows.map(d => line(d.church, d.pastor, d, (d.plants || []).length)), line('DISTRICT TOTAL', '', total, total.plants.length)];
+    const total = districtTotal(rows);
+    const head = ['Church', 'Pastor', 'Credential', ...R.NUMBERS, 'Churches planted'];
+    const line = (name, pastor, cred, d, planted) => [name, pastor, cred, ...R.NUMBERS.map(k => d[k] ?? ''), planted];
+    const data = [head, ...rows.map(d => line(d.church, d.pastor, R.credLabel(d.credential), d, (d.plants || []).length)), line('DISTRICT TOTAL', '', '', total, total.plants.length)];
     const cell = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
     const blob = new Blob(['﻿' + data.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');

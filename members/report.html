@@ -27,6 +27,10 @@
           <label>Kereke <span class="hint">Church name and village/town</span> <span class="req">*</span><input name="church" required maxlength="160"></label>
           <label>Molisa <span class="hint">Pastor</span> <span class="req">*</span><input name="pastor" required maxlength="120"></label>
         </div>
+        <div class="row">
+          <span class="label">Boemo ba molisa <span class="hint">Which credential does the pastor hold?</span> <span class="req">*</span></span>
+          <div class="choices" id="credential"></div>
+        </div>
         <div class="row two">
           <label>Selemo <span class="hint">Year</span> <span class="req">*</span><select name="year" required></select></label>
           <label>Kotara <span class="hint">Quarter</span> <span class="req">*</span><select name="quarter" required></select></label>
@@ -143,6 +147,8 @@
   $('money').innerHTML = R.CHURCH_MONEY.map(([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span><input type="number" name="${k}" min="0" step="0.01" inputmode="decimal"></label>`).join('');
   $('texts').innerHTML = R.TEXTS.map(([k, s, en], i) => `<label style="margin-bottom:1rem">${i + 1}. ${e(s)} <span class="hint">${e(en)}</span><textarea name="${k}" maxlength="3000"></textarea></label>`).join('');
 
+  $('credential').innerHTML = R.CREDENTIALS.map(([k, s, en], i) =>
+    `<label class="choice"><input type="radio" name="credential" value="${k}" ${i ? '' : 'required'}> ${e(s)} · ${e(en)}</label>`).join('');
   const cq = R.currentQuarter();
   form.quarter.innerHTML = R.quarterOptions();
   R.fillYears(form.year, cq.year); form.quarter.value = cq.quarter;

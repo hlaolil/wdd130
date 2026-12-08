@@ -84,3 +84,5 @@ textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; border-co
 .row.four > label { display: flex; flex-direction: column; justify-content: flex-end; }
 #movement > div > .label { color: var(--navy); font-weight: 600; }
 #movement [data-when] label { max-width: 12rem; }
+.auto { background: #eef6f1; border-radius: 8px; padding: .6rem .8rem; margin: .4rem 0 .8rem; }
+.sheet .meta td small { display: block; }

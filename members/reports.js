@@ -44,6 +44,15 @@ R.GEN_ROWS = [
   ['g_branch', 'Makala a likereke tsa mahae', 'Branch churches'],
   ['g_cells', 'Likereke tsa matlong', 'Home cells'],
 ];
+// The pastor's credential: the district counts of elders, ministers and
+// exhorters are worked out from these.
+R.CREDENTIALS = [
+  ['g_elders', 'Moholo', 'Elder'],
+  ['g_ministers', 'Moruti', 'Minister'],
+  ['g_exhort', 'Mokhothatsi', 'Exhorter'],
+  ['none', 'Ha a na eona', 'No credential yet'],
+];
+R.credLabel = k => { const c = R.CREDENTIALS.find(x => x[0] === k); return c ? `${c[1]} · ${c[2]}` : ''; };
 R.PLANT_COLS = [
   ['place', 'Sebaka', 'Place'], ['pastor', 'Molisa', 'Pastor'],
   ['men', 'Bo ntate', 'Men'], ['women', "Bo 'm'e", 'Women'],
@@ -126,6 +135,9 @@ R.consolidate = reports => {
   out.ev_other_desc = join('ev_other_desc');
   R.TEXTS.forEach(([k]) => (out[k] = join(k)));
   out.churches = reports.map(r => r.church);
+  // Count the pastors by credential (older reports without one are left out).
+  if (reports.some(r => r.credential)) R.CREDENTIALS.filter(c => c[0] !== 'none').forEach(([k]) => (out[k] = reports.filter(r => r.credential === k).length));
+  out.tithes = reports.map(r => ({ church: r.church, tot: r.f_tot, pastor: r.f_pastor }));
   return out;
 };
 
@@ -163,7 +175,7 @@ R.render = (d, meta) => {
   <h2 class="sh-title">${district ? 'TLALEO EA SETEREKE EA KOTARA' : 'TLALEO EA KEREKE EA KOTARA'}</h2>
   <p class="sh-sub">${district ? 'Report to the General Executive by the District' : 'Quarterly report by the local church to the District'}</p>
   <table class="meta">
-    <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td><th>${district ? 'Molula setulo' : 'Molisa'}</th><td>${e(meta.leader)}</td></tr>
+    <tr><th>${district ? 'Setereke' : 'Kereke'}</th><td>${e(meta.place)}</td><th>${district ? 'Molula setulo' : 'Molisa'}</th><td>${e(meta.leader)}${!district && d.credential ? `<small>${e(R.credLabel(d.credential))}</small>` : ''}</td></tr>
     <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${R.yearLabel(meta.year)})</td></tr>
   </table>
   ${district ? `<p class="churches"><b>Likereke tse tlalehileng (${d.churches.length}):</b> ${e(d.churches.join(', '))}</p>` : ''}
@@ -200,7 +212,13 @@ R.render = (d, meta) => {
       <tr><td>1. Boshome <small>Tithes from the churches</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}<small>Boshome ba boshome ${R.money(d.f_tot)}<br>Ba balisa ${R.money(d.f_pastor)}</small></td><td>Mehloli e meng <small>Other income</small></td><td class="n">${R.money(d.f_income)}</td><td>E tsoileng <small>Spent</small></td><td class="n">${R.money(d.f_spent)}</td></tr>
       <tr><td>2. E setseng <small>Balance</small></td><td class="n"><b>${R.money(R.num(d.f_bank) + R.num(d.f_mpesa) + R.num(d.f_ecocash) + R.num(d.f_cash))}</b></td><td>Bankeng <small>Bank</small></td><td class="n">${R.money(d.f_bank)}</td><td>M-Pesa / EcoCash / Matsohong</td><td class="n">${R.money(d.f_mpesa)}<br>${R.money(d.f_ecocash)}<br>${R.money(d.f_cash)}</td></tr>
     </tbody>
-  </table>` : `<table class="grid money">
+  </table>
+  ${(d.tithes || []).length ? `<h4>Boshome ka kereke <small>Tithes received from each church</small></h4>
+  <table class="grid">
+    <thead><tr><th>Kereke</th><th>Boshome ba boshome</th><th>Boshome ba molisa</th><th>Kakaretso</th></tr></thead>
+    <tbody>${d.tithes.map(t => `<tr><td>${e(t.church)}</td><td class="n">${R.money(t.tot)}</td><td class="n">${R.money(t.pastor)}</td><td class="n">${R.money(R.num(t.tot) + R.num(t.pastor))}</td></tr>`).join('')}
+    <tr class="tot"><td>Kakaretso</td><td class="n">${R.money(d.f_tot)}</td><td class="n">${R.money(d.f_pastor)}</td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}</td></tr></tbody>
+  </table>` : ''}` : `<table class="grid money">
     <tbody>
       ${R.CHURCH_MONEY.map(([k, s, en]) => `<tr><td>${e(s)}<small>${e(en)}</small></td><td class="n">${R.money(d[k])}</td></tr>`).join('')}
       <tr class="tot"><td>Kakaretso e romeloang setereke <small>Total sent to the district</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}</td></tr>
