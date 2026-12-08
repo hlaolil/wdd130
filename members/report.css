@@ -33,9 +33,6 @@ textarea:focus { outline: 2px solid var(--green); outline-offset: 1px; border-co
   background: #fff; color: #000; box-shadow: 0 2px 12px rgba(0,0,0,.12);
   font: 10pt/1.35 "Inter", Arial, sans-serif;
 }
-.sheet .lh { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 4mm; }
-.sheet .lh-org b { font-family: "Fraunces", Georgia, serif; font-size: 15pt; }
-.sheet .lh-addr { text-align: right; font-size: 9pt; }
 .sheet .lh-img { display: block; width: 100%; height: auto; }
 .sheet .sh-title { font: 700 13pt/1.2 "Inter", Arial, sans-serif; text-align: center; margin: 5mm 0 0; letter-spacing: .04em; }
 .sheet .sh-sub { text-align: center; margin: 1mm 0 4mm; font-size: 9pt; color: #333; }
