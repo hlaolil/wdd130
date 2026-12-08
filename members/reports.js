@@ -153,10 +153,13 @@ R.render = (d, meta) => {
   const sum = keys => keys.reduce((s, k) => s + R.num(d[k]), 0);
 
   return `
-  <div class="lh">
+  ${district
+    // The district report to the General Executive keeps the original letterhead.
+    ? '<img class="lh-img" src="agl-header.png" alt="Assemblies of God – Lesotho. P.O. Box 130, Maseru 100, Lesotho. (00266) 22320685">'
+    : `<div class="lh">
     <div class="lh-org"><b>Assemblies of God Lesotho</b></div>
     <div class="lh-addr">P.O. Box 130, Maseru 100, Lesotho<br>(00266) 22320685</div>
-  </div>
+  </div>`}
   <h2 class="sh-title">${district ? 'TLALEO EA SETEREKE EA KOTARA' : 'TLALEO EA KEREKE EA KOTARA'}</h2>
   <p class="sh-sub">${district ? 'Report to the General Executive by the District' : 'Quarterly report by the local church to the District'}</p>
   <table class="meta">
