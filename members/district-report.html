@@ -39,8 +39,9 @@
             <select id="view"><option value="all">All churches added up (district report)</option></select></label>
         </div>
         <div class="actions" style="margin-bottom:1rem">
-          <button type="button" class="btn ghost" id="edit-report" disabled>Edit this church's report</button>
+          <button type="button" class="btn ghost" id="edit-report" disabled>Edit the chosen report</button>
           <button type="button" class="btn ghost" id="add-report">Add a report for a church</button>
+          <button type="button" class="btn ghost" id="add-pastor">Add a pastor's report</button>
           <button type="button" class="btn ghost" id="own-report">District's own activities</button>
         </div>
         <p class="auto" id="own-status"></p>
@@ -51,11 +52,15 @@
             <button type="button" class="btn ghost" id="final-reset" hidden>Start again from the church reports</button>
           </div>
         </div>
-        <p class="hint" style="margin-top:-.4rem">To edit, first choose the church under “Report shows”. “Add” is for a report the church gave on paper. All three open the report form in a new tab. “District's own activities” is for evangelism, church planting and plans the district did itself; they are added to the churches' totals.</p>
+        <p class="hint" style="margin-top:-.4rem">To edit, first choose the church or pastor under “Report shows”. The “Add” buttons are for a report given on paper, by a church or by a pastor without a congregation (credential and tithe only). All of these open the report form in a new tab. “District's own activities” is for evangelism, church planting and plans the district did itself; they are added to the churches' totals.</p>
         <span class="label">Churches that have reported</span>
         <ul class="status-list" id="reported"></ul>
         <div id="missing-wrap"><span class="label" style="margin-top:.7rem">Reported before but not yet this quarter</span>
         <ul class="status-list" id="missing"></ul></div>
+        <span class="label" style="margin-top:.7rem">Pastors without a congregation who have reported</span>
+        <ul class="status-list" id="pastors"></ul>
+        <div id="pmissing-wrap"><span class="label" style="margin-top:.7rem">Pastors who reported before but not yet this quarter</span>
+        <ul class="status-list" id="pmissing"></ul></div>
       </div>
 
       <div class="card panel">
@@ -122,10 +127,10 @@
     const total = R.consolidate(rows);
     // Liphutheo: every local church that has reported, this quarter or before.
     const upTo = Number($('year').value) * 10 + Number($('quarter').value);
-    total.g_meet = new Set(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && r.data.year * 10 + Number(r.data.quarter) <= upTo).map(r => key(r.data.church))).size;
+    total.g_meet = new Set(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && !r.data.pastorOnly && r.data.year * 10 + Number(r.data.quarter) <= upTo).map(r => key(r.data.church))).size;
     AUTO.forEach(k => { $(k).placeholder = total[k] === '' || total[k] == null ? '' : total[k]; if ($(k).value !== '') total[k] = $(k).value; });
     R.DIST_MONEY.forEach(([k]) => (total[k] = $(k).value));
-    $('auto-tithe').innerHTML = `Boshome from the churches, added up for you: <b>${R.money(R.num(total.f_tot) + R.num(total.f_pastor))}</b>
+    $('auto-tithe').innerHTML = `Boshome from the churches and pastors, added up for you: <b>${R.money(R.num(total.f_tot) + R.num(total.f_pastor))}</b>
       <span class="hint">Tithe of tithes ${R.money(total.f_tot)} · Pastors' tithes ${R.money(total.f_pastor)}</span>`;
     return total;
   }
@@ -166,11 +171,13 @@
 
   const key = s => String(s || '').trim().toLowerCase();
   const inQuarter = () => all.filter(r => String(r.data.year) === $('year').value && String(r.data.quarter) === $('quarter').value);
-  const thisQuarter = () => inQuarter().filter(r => !r.data.districtOwn && !r.data.districtFinal);   // the churches
+  const thisQuarter = () => inQuarter().filter(r => !r.data.districtOwn && !r.data.districtFinal && !r.data.pastorOnly);   // the churches
+  const pastorsThisQuarter = () => inQuarter().filter(r => r.data.pastorOnly);   // pastors without a congregation
+  const listed = () => [...thisQuarter(), ...pastorsThisQuarter()];   // what "Report shows" can pick
   const ownThisQuarter = () => inQuarter().find(r => r.data.districtOwn);   // the district's own activities
   const finalThisQuarter = () => inQuarter().find(r => r.data.districtFinal && !r.data.discarded);   // the district's edited copy
   // The churches (and the district's own activities) added up, before any edit.
-  const added = () => { const own = ownThisQuarter(); return [...(own ? [own.data] : []), ...thisQuarter().map(r => r.data)]; };
+  const added = () => { const own = ownThisQuarter(); return [...(own ? [own.data] : []), ...listed().map(r => r.data)]; };
   // The parts of the report the edited copy replaces.
   const FINAL_KEYS = [...R.EVANG_ROWS.flatMap(([r]) => R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`)), ...R.IN_ROWS.map(r => r[0]),
     ...R.OUT_ROWS.map(r => r[0]), ...R.GEN_ROWS.filter(r => !r[3]).map(r => r[0]), 'ev_other_desc', 'plants', ...R.TEXTS.map(r => r[0])];
@@ -196,7 +203,15 @@
         (changedSince ? ' <b style="color:#8a5a00">A report has changed since then:</b> edit again to check it, or start again from the church reports.' : '')
       : 'The district report is the church reports added up. To correct anything in it, edit it here; your version is saved and used from then on.';
     $('final-reset').hidden = !fin;
-    const before = [...new Map(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
+    const pastors = pastorsThisQuarter();
+    const pnames = new Set(pastors.map(r => key(r.data.church)));
+    const pbefore = [...new Map(all.filter(r => r.data.pastorOnly && !pnames.has(key(r.data.church))).map(r => [key(r.data.church), r.data.pastorName])).values()];
+    $('pastors').innerHTML = pastors.length
+      ? pastors.map(r => `<li title="Sent ${R.esc(r.submitted)}">${R.esc(r.data.pastorName)} · ${R.esc(R.credLabel(r.data.credential))}</li>`).join('')
+      : '<li class="missing">None yet for this quarter</li>';
+    $('pmissing').innerHTML = pbefore.map(n => `<li class="missing">${R.esc(n)}</li>`).join('');
+    $('pmissing-wrap').hidden = !pbefore.length;
+    const before = [...new Map(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && !r.data.pastorOnly && !names.has(key(r.data.church))).map(r => [key(r.data.church), r.data.church])).values()];
     $('reported').innerHTML = rows.length
       ? rows.map(r => `<li title="Sent ${R.esc(r.submitted)}">${R.esc(r.data.church)}</li>`).join('')
       : '<li class="missing">None yet for this quarter</li>';
@@ -206,16 +221,17 @@
     // "Report shows": the district total, or any one church's own report.
     // Keep the same church chosen when the list is rebuilt (e.g. after an edit).
     const prev = $('view').selectedOptions[0]?.dataset.church;
+    const choices = listed();
     $('view').innerHTML = '<option value="all">All churches added up (district report)</option>' +
-      rows.map((r, i) => `<option value="${i}" data-church="${R.esc(key(r.data.church))}">Only: ${R.esc(r.data.church)}</option>`).join('');
-    const again = rows.findIndex(r => key(r.data.church) === prev);
+      choices.map((r, i) => `<option value="${i}" data-church="${R.esc(key(r.data.church))}">Only: ${R.esc(r.data.pastorOnly ? `Pastor ${r.data.pastorName}` : r.data.church)}</option>`).join('');
+    const again = choices.findIndex(r => key(r.data.church) === prev);
     $('view').value = again >= 0 ? String(again) : 'all';
     $('edit-report').disabled = $('view').value === 'all';
     draw();
   }
 
   function draw() {
-    const rows = thisQuarter().map(r => r.data);
+    const rows = listed().map(r => r.data);
     const v = $('view').value;
     const meta = { year: $('year').value, quarter: $('quarter').value, date: new Date().toLocaleDateString('en-GB'), secretary: $('secretary').value };
     if (v === 'all') {
@@ -223,7 +239,7 @@
       $('sheet').innerHTML = R.render(total, { ...meta, kind: 'district', place: $('place').value, leader: $('leader').value });
     } else {
       const d = rows[v];
-      $('sheet').innerHTML = R.render(d, { ...meta, kind: 'church', place: d.church, leader: '', secretary: '' });
+      $('sheet').innerHTML = d.pastorOnly ? R.renderPastor(d, meta) : R.render(d, { ...meta, kind: 'church', place: d.church, leader: '', secretary: '' });
     }
     reapply();
   }
@@ -241,7 +257,7 @@
     if (!editWin) alert('Please allow pop-ups for this page, then try again.');
   }
   $('edit-report').addEventListener('click', () => {
-    const r = thisQuarter()[$('view').value]; if (!r) return;
+    const r = listed()[$('view').value]; if (!r) return;
     openEditor(r.data, { church: r.data.church, year: r.data.year, quarter: r.data.quarter });
   });
   $('own-report').addEventListener('click', () => {
@@ -276,6 +292,7 @@
     } catch (err) { alert('Could not save: ' + err.message); }
   });
   $('add-report').addEventListener('click', () => openEditor({ year: $('year').value, quarter: $('quarter').value }, null));
+  $('add-pastor').addEventListener('click', () => openEditor({ pastorOnly: true, year: $('year').value, quarter: $('quarter').value }, null));
   window.addEventListener('message', ev => {
     if (ev.origin !== location.origin || !editWin || ev.source !== editWin) return;
     if (ev.data?.type === 'ready' && editing) {
@@ -297,7 +314,7 @@
   }));
 
   $('print').addEventListener('click', () => {
-    const name = $('view').value === 'all' ? `${$('place').value}-District` : thisQuarter()[$('view').value].data.church;
+    const name = $('view').value === 'all' ? `${$('place').value}-District` : (d => d.pastorName || d.church)(listed()[$('view').value].data);
     const old = document.title;
     document.title = `${name} Quarterly Report Q${$('quarter').value} ${R.yearLabel($('year').value)}`.replace(/[\\/:*?"<>|]/g, '');
     window.print();

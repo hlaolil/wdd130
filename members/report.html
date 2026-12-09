@@ -21,12 +21,23 @@
     <form id="report-form" class="card" novalidate>
       <p class="note">Fill in your church's figures for the quarter. Leave a box empty if it does not apply. Sending the same church and quarter again replaces the earlier report, so you can correct mistakes. Fields marked <span class="req">*</span> are required.</p>
 
+      <fieldset id="kind-row" data-show="church pastor">
+        <legend>Tlaleho ena ke ea · This report is for</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="kind" value="church" checked> Kereke ea lehae · A local church</label>
+          <label class="choice"><input type="radio" name="kind" value="pastor"> Molisa ea se nang phutheho · A pastor without a congregation</label>
+        </div>
+      </fieldset>
+
       <fieldset>
-        <legend>Kereke le kotara · Church and quarter</legend>
-        <div class="row" data-church-only>
+        <legend id="first-legend">Kereke le kotara · Church and quarter</legend>
+        <div class="row" data-show="church">
           <label>Kereke <span class="hint">Church name and village/town</span> <span class="req">*</span><input name="church" required maxlength="160"></label>
         </div>
-        <div class="row" data-church-only>
+        <div class="row" data-show="pastor">
+          <label>Lebitso la molisa <span class="hint">Pastor's name (only so the district can tell the reports apart)</span> <span class="req">*</span><input name="pastor_name" required maxlength="120" autocomplete="name"></label>
+        </div>
+        <div class="row" data-show="church pastor">
           <span class="label">Boemo ba molisa <span class="hint">Which credential does the pastor hold?</span> <span class="req">*</span></span>
           <div class="choices" id="credential"></div>
         </div>
@@ -36,25 +47,25 @@
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset data-show="church own final">
         <legend>A. Mats'olo a khapo ea meea · Evangelism</legend>
         <p class="note">For each activity, say first whether your church did it this quarter.</p>
         <div id="evang"></div>
       </fieldset>
 
-      <fieldset data-church-only data-final>
+      <fieldset data-show="church final">
         <legend>B. Manane a batho kahar'a nako ena · People who came and left</legend>
         <p class="note">For each one, say first whether it happened this quarter.</p>
         <div class="row two" id="movement"></div>
       </fieldset>
 
-      <fieldset data-church-only data-final>
+      <fieldset data-show="church final">
         <legend>C. Manane a akaretsang · General figures</legend>
         <p class="note">For each one, say first whether your church has any.</p>
         <div class="row two" id="general"></div>
       </fieldset>
 
-      <fieldset>
+      <fieldset data-show="church own final">
         <legend>E. Ho hlongoa ha likereke · Churches planted this quarter</legend>
         <div class="activity">
           <span class="label">Na le hlomile kereke e ncha kotareng ena? <span class="hint">Did you plant a new church this quarter?</span> <span class="req">*</span></span>
@@ -66,17 +77,17 @@
         </div>
       </fieldset>
 
-      <fieldset data-church-only>
+      <fieldset data-show="church pastor">
         <legend>F. Lichelete · Money sent to the district (Maloti)</legend>
         <div class="row two" id="money"></div>
       </fieldset>
 
-      <fieldset>
+      <fieldset data-show="church own final">
         <legend>Meralo · Plans and other matters</legend>
         <div id="texts"></div>
       </fieldset>
 
-      <fieldset>
+      <fieldset id="code-fs" data-show="church pastor">
         <legend>Romela · Send</legend>
         <div class="row two">
           <label>Khoutu ea tlaleho <span class="hint">Reporting code from the district office</span> <span class="req">*</span><input name="code" type="password" required autocomplete="off"></label>
@@ -146,7 +157,7 @@
   const plantRows = () => $('plants').tBodies[0].rows.length;
   const addPlantRows = n => { while (plantRows() < n) $('plants').tBodies[0].insertAdjacentHTML('beforeend', plantRow(plantRows())); };
   addPlantRows(R.PLANTS);
-  $('money').innerHTML = R.CHURCH_MONEY.map(([k, s, en]) => `<label>${e(s)} <span class="hint">${e(en)}</span><input type="number" name="${k}" min="0" step="0.01" inputmode="decimal"></label>`).join('');
+  $('money').innerHTML = R.CHURCH_MONEY.map(([k, s, en]) => `<label ${k === 'f_tot' ? 'data-show="church"' : ''}>${e(s)} <span class="hint">${e(en)}</span><input type="number" name="${k}" min="0" step="0.01" inputmode="decimal"></label>`).join('');
   $('texts').innerHTML = R.TEXTS.map(([k, s, en], i) => `<label style="margin-bottom:1rem">${i + 1}. ${e(s)} <span class="hint">${e(en)}</span><textarea name="${k}" maxlength="3000"></textarea></label>`).join('');
 
   $('credential').innerHTML = R.CREDENTIALS.map(([k, s, en], i) =>
@@ -171,7 +182,7 @@
     form.reset();
     addPlantRows((d.plants || []).length);   // the district's copy can list more than five
     R.fillYears(form.year, d.year); form.quarter.value = d.quarter;
-    const flat = { ...d };
+    const flat = { ...d, pastor_name: d.pastorName ?? '' };
     (d.plants || []).forEach((p, i) => R.PLANT_COLS.forEach(([k]) => (flat[`pl${i}_${k}`] = p[k] ?? '')));
     // Choices first (choosing one shows or clears its boxes), then the values.
     form.querySelectorAll('input[type="radio"]').forEach(r => {
@@ -187,26 +198,42 @@
     });
   }
 
+  // ---------- Who the report is for ----------
+  // church: a local church · pastor: a pastor without a congregation (credential and tithe only)
+  // own: the district's own activities · final: the district's edited copy of its whole report.
+  // Each part of the form lists in data-show the kinds it belongs to; the other parts are
+  // hidden and their boxes disabled, so they are neither checked nor sent.
+  const editing = new URLSearchParams(location.search).has('edit') && !!window.opener;
+  let mode = 'church';
+  function setMode(m) {
+    mode = m;
+    form.querySelectorAll('[data-show]').forEach(el => (el.hidden = !el.dataset.show.split(' ').includes(m)));
+    if (editing) { $('kind-row').hidden = true; $('code-fs').hidden = true; }   // the district saves with its password
+    form.querySelectorAll('input, select, textarea').forEach(i => (i.disabled = !!i.closest('[data-show][hidden]')));
+    $('first-legend').textContent = m === 'church' ? 'Kereke le kotara · Church and quarter' : m === 'pastor' ? 'Molisa le kotara · Pastor and quarter' : 'Kotara · Quarter';
+    if (!editing) form.querySelector('.note').textContent = m === 'pastor'
+      ? "A pastor who is not part of any congregation reports only the credential held and the tithe sent to the district. Sending again for the same quarter replaces the earlier report. Fields marked * are required."
+      : "Fill in your church's figures for the quarter. Leave a box empty if it does not apply. Sending the same church and quarter again replaces the earlier report, so you can correct mistakes. Fields marked * are required.";
+  }
+  form.querySelectorAll('input[name="kind"]').forEach(r => r.addEventListener('change', () => setMode(form.kind.value)));
+  setMode('church');
+
   // District edit mode: opened from the district page, which sends the report
   // and its admin password by message. The reporting code is not needed then.
   let edit = null;   // { password, original }
-  if (new URLSearchParams(location.search).has('edit') && window.opener) {
+  if (editing) {
     document.querySelector('.eyebrow').textContent = 'District edit · Ho lokisa tlaleho';
-    form.code.required = false; form.code.closest('fieldset').hidden = true;
     form.querySelector('button[type="submit"]').textContent = 'Save report';
     form.querySelector('.note').textContent = 'You are editing as the district. Saving replaces this church\'s report for the quarter.';
     window.addEventListener('message', ev => {
       if (ev.origin !== location.origin || ev.source !== window.opener || ev.data?.type !== 'edit') return;
-      edit = { password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn, districtFinal: !!ev.data.data.districtFinal };
+      edit = { password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn, districtFinal: !!ev.data.data.districtFinal, pastorOnly: !!ev.data.data.pastorOnly };
+      setMode(edit.districtFinal ? 'final' : edit.districtOwn ? 'own' : edit.pastorOnly ? 'pastor' : 'church');
+      if (edit.pastorOnly) form.querySelector('.note').textContent = "You are editing as the district. Saving replaces this pastor's report for the quarter.";
       if (edit.districtFinal) {
         // The whole district report, already added up: everything can be changed.
         document.querySelector('.eyebrow').textContent = 'Edit the district report · Ho lokisa tlaleho ea setereke';
         form.querySelector('.note').textContent = 'These are the churches\' reports added up (with the district\'s own activities). Change anything that needs correcting and save: the district report will use this version. Balisa, Liphutheo and the finances are on the district page.';
-        form.querySelector('legend').textContent = 'Kotara · Quarter';
-        form.querySelectorAll('[data-church-only]:not([data-final])').forEach(part => {
-          part.hidden = true;
-          part.querySelectorAll('input, select, textarea').forEach(i => (i.disabled = true));
-        });
         form.querySelectorAll('textarea').forEach(t => t.removeAttribute('maxlength'));
       }
       if (edit.districtOwn) {
@@ -214,11 +241,6 @@
         // Disabled parts are skipped when checking and sending the form.
         document.querySelector('.eyebrow').textContent = "District's own activities · Mesebetsi ea setereke";
         form.querySelector('.note').textContent = 'Enter only what the district did itself (not what the churches report). It is added to the churches\' totals in the district report.';
-        form.querySelector('legend').textContent = 'Kotara · Quarter';
-        form.querySelectorAll('[data-church-only]').forEach(part => {
-          part.hidden = true;
-          part.querySelectorAll('input, select, textarea').forEach(i => (i.disabled = true));
-        });
       }
       fill(ev.data.data);
     });
@@ -228,7 +250,8 @@
   // Read the form into one report object (the same shape the district adds up).
   function collect() {
     const f = new FormData(form), d = {};
-    for (const [k, v] of f) if (!/^pl\d_|^code$|^website$/.test(k)) d[k] = String(v).trim();
+    for (const [k, v] of f) if (!/^pl\d_|^code$|^website$|^kind$|^pastor_name$/.test(k)) d[k] = String(v).trim();
+    if (mode === 'pastor') { d.pastorOnly = true; d.pastorName = String(f.get('pastor_name') || '').trim(); d.church = R.pastorKey(d.pastorName); }
     if (edit?.districtOwn) { d.church = R.DISTRICT_OWN; d.districtOwn = true; }
     if (edit?.districtFinal) { d.church = R.DISTRICT_FINAL; d.districtFinal = true; }
     d.plants = Array.from({ length: plantRows() }, (_, i) => Object.fromEntries(R.PLANT_COLS.map(([k]) => [k, String(f.get(`pl${i}_${k}`) || '').trim()])))
@@ -238,8 +261,9 @@
 
   let reapply = () => {};
   function showDone(d) {
-    $('sheet').innerHTML = R.render(d, { kind: 'church', place: d.church, year: d.year, quarter: d.quarter, date: new Date().toLocaleDateString('en-GB') });
-    if (!$('sign-panel').firstChild) reapply = R.signPanel($('sign-panel'), $('sheet'), { chair: 'Molisa / Molula setulo', secretary: 'Mongoli (Secretary)' });
+    const meta = { year: d.year, quarter: d.quarter, date: new Date().toLocaleDateString('en-GB') };
+    $('sheet').innerHTML = d.pastorOnly ? R.renderPastor(d, meta) : R.render(d, { ...meta, kind: 'church', place: d.church });
+    reapply = R.signPanel($('sign-panel'), $('sheet'), d.pastorOnly ? { chair: 'Molisa' } : { chair: 'Molisa / Molula setulo', secretary: 'Mongoli (Secretary)' });
     reapply();
     form.hidden = true; $('done').hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' });
   }

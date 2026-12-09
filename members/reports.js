@@ -128,11 +128,14 @@ R.quarterOptions = () => R.QUARTERS.map((m, i) => `<option value="${i + 1}">${i 
 R.DISTRICT_OWN = 'Setereke';
 // The district's edited copy of the whole district report is saved under this name.
 R.DISTRICT_FINAL = 'Setereke: tlaleho e lokisitsoeng';
+// A pastor without a congregation reports only a credential and a tithe.
+// The name only tells the reports apart; it is saved under this key.
+R.pastorKey = name => `Molisa: ${String(name || '').trim()}`;
 
 R.consolidate = reports => {
   // The district's own activities first, so its plans read before the churches'.
   reports = [...reports.filter(r => r.districtOwn), ...reports.filter(r => !r.districtOwn)];
-  const churches = reports.filter(r => !r.districtOwn);
+  const churches = reports.filter(r => !r.districtOwn && !r.pastorOnly && !r.districtFinal);
   const out = {};
   R.NUMBERS.forEach(k => {
     const any = reports.some(r => r[k] !== '' && r[k] != null);
@@ -206,7 +209,7 @@ R.render = (d, meta) => {
   <h3>F. Lichelete <small>Finances</small></h3>
   ${district ? `<table class="grid money">
     <tbody>
-      <tr><td>1. Boshome <small>Tithes from the churches</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}<small>Boshome ba boshome ${R.money(d.f_tot)}<br>Ba balisa ${R.money(d.f_pastor)}</small></td><td>Mehloli e meng <small>Other income</small></td><td class="n">${R.money(d.f_income)}</td><td>E tsoileng <small>Spent</small></td><td class="n">${R.money(d.f_spent)}</td></tr>
+      <tr><td>1. Boshome <small>Tithes from the churches and pastors</small></td><td class="n">${R.money(R.num(d.f_tot) + R.num(d.f_pastor))}<small>Boshome ba boshome ${R.money(d.f_tot)}<br>Ba balisa ${R.money(d.f_pastor)}</small></td><td>Mehloli e meng <small>Other income</small></td><td class="n">${R.money(d.f_income)}</td><td>E tsoileng <small>Spent</small></td><td class="n">${R.money(d.f_spent)}</td></tr>
       <tr><td>2. E setseng <small>Balance</small></td><td class="n"><b>${R.money(R.num(d.f_bank) + R.num(d.f_mpesa) + R.num(d.f_ecocash) + R.num(d.f_cash))}</b></td><td>Bankeng <small>Bank</small></td><td class="n">${R.money(d.f_bank)}</td><td>M-Pesa / EcoCash / Matsohong</td><td class="n">${R.money(d.f_mpesa)}<br>${R.money(d.f_ecocash)}<br>${R.money(d.f_cash)}</td></tr>
     </tbody>
   </table>
@@ -230,6 +233,31 @@ R.render = (d, meta) => {
   </div>`;
 };
 
+// The short report of a pastor without a congregation.
+R.renderPastor = (d, meta) => {
+  const e = R.esc;
+  const [from, to] = R.quarterDates(meta.year, meta.quarter);
+  return `
+  <img class="lh-img" src="agl-header.png" alt="Assemblies of God – Lesotho. P.O. Box 130, Maseru 100, Lesotho. (00266) 22320685">
+  <h2 class="sh-title">TLALEO EA MOLISA EA KOTARA</h2>
+  <p class="sh-sub">Quarterly report by a pastor without a congregation to the District</p>
+  <table class="meta">
+    <tr><th>Molisa</th><td>${e(d.pastorName)}</td><th>Boemo ba molisa</th><td>${e(R.credLabel(d.credential))}</td></tr>
+    <tr><th>Letsatsi</th><td>${e(meta.date)}</td><th>Tlaleo ke ea</th><td>ho tloha ${from} ho isa ${to} (Kotara ${e(meta.quarter)}, ${R.yearLabel(meta.year)})</td></tr>
+  </table>
+  <h3>Lichelete <small>Finances</small></h3>
+  <table class="grid money"><tbody>
+    <tr><td>Boshome ba molisa / kabelo ho setereke <small>Pastor's tithe or contribution to the district</small></td><td class="n">${R.money(d.f_pastor)}</td></tr>
+  </tbody></table>
+  <div class="signs">
+    <div class="sig-lines">
+      <h3>Motekeno / Signature</h3>
+      <div class="sig"><span>Molisa</span><div class="line"><img data-sig="chair" alt=""></div><em>${e(d.pastorName)}</em></div>
+    </div>
+    <div class="stamp"><span>DATE STAMP</span><img data-sig="stamp" alt=""></div>
+  </div>`;
+};
+
 // ---------- Signing and stamping ----------
 // Builds two signature pads and a stamp upload in `panel`, and copies
 // them into the report in `sheet` as they change. Nothing is saved:
@@ -238,7 +266,7 @@ R.signPanel = (panel, sheet, labels) => {
   panel.innerHTML = `
     <p class="hint">Sign with a finger, mouse or stylus. Leave a box empty to sign or stamp by hand after printing. “Download signed PDF” opens the print window: choose <b>Save as PDF</b> as the printer.</p>
     <div class="pads">
-      ${['chair', 'secretary'].map(k => `
+      ${['chair', 'secretary'].filter(k => labels[k]).map(k => `
       <div class="pad">
         <span class="label">${R.esc(labels[k])}</span>
         <canvas data-pad="${k}" width="600" height="200"></canvas>
