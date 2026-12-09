@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="members.css">
-  <link rel="stylesheet" href="report.css?v=20261209">
+  <link rel="stylesheet" href="report.css?v=20261209b">
 </head>
 <body>
   <header class="band">
@@ -92,7 +92,7 @@
     </section>
   </main>
 
-  <script src="reports.js?v=20261209"></script>
+  <script src="reports.js?v=20261209b"></script>
   <script>
   const $ = id => document.getElementById(id);
   let all = [];            // every report for this organisation: { submitted, data }
@@ -109,7 +109,12 @@
   const DIST_ROWS = R.GEN_ROWS.filter(r => r[3]);
   const AUTO = [...R.CREDENTIALS.map(c => c[0]).filter(k => k !== 'none'), 'g_meet'];
   $('district-figures').innerHTML = DIST_ROWS.map(([k, s, en]) =>
-    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}${k === 'g_meet' ? ': local churches, counted from the reports' : ', counted from the pastors'}</span><input type="number" min="0" id="${k}"></label>`).join('');
+    `<label>${R.esc(s)} <span class="hint">${R.esc(en)}${k === 'g_meet' ? ': local churches, counted from the reports' : ', counted from the pastors'}</span><input type="number" min="0" id="${k}"><span class="count" id="${k}-count"></span></label>`).join('');
+  // "Use the count" clears a typed number, so the worked-out count is used again.
+  $('district-figures').addEventListener('click', ev => {
+    const k = ev.target.dataset?.useCount; if (!k) return;
+    $(k).value = ''; $(k).dispatchEvent(new Event('input'));
+  });
   $('quarter').innerHTML = R.quarterOptions();
   $('district-money').innerHTML = R.DIST_MONEY.map(([k, s, en]) =>
     `<label>${R.esc(s)} <span class="hint">${R.esc(en)}</span><input type="number" min="0" step="0.01" inputmode="decimal" id="${k}"></label>`).join('');
@@ -128,7 +133,16 @@
     // Liphutheo: every local church that has reported, this quarter or before.
     const upTo = Number($('year').value) * 10 + Number($('quarter').value);
     total.g_meet = new Set(all.filter(r => !r.data.districtOwn && !r.data.districtFinal && !r.data.pastorOnly && r.data.year * 10 + Number(r.data.quarter) <= upTo).map(r => key(r.data.church))).size;
-    AUTO.forEach(k => { $(k).placeholder = total[k] === '' || total[k] == null ? '' : total[k]; if ($(k).value !== '') total[k] = $(k).value; });
+    AUTO.forEach(k => {
+      const counted = total[k] === '' || total[k] == null ? 0 : total[k];
+      $(k).placeholder = counted;
+      const typed = $(k).value !== '';
+      // Say plainly when a typed number is used instead of the count.
+      $(`${k}-count`).innerHTML = typed && String(R.num($(k).value)) !== String(counted)
+        ? `Typed by hand. Counted from the reports: <b>${counted}</b> · <button type="button" class="link" data-use-count="${k}">Use ${counted}</button>`
+        : `Counted from the reports: <b>${counted}</b>`;
+      if (typed) total[k] = $(k).value;
+    });
     R.DIST_MONEY.forEach(([k]) => (total[k] = $(k).value));
     $('auto-tithe').innerHTML = `Boshome from the churches and pastors, added up for you: <b>${R.money(R.num(total.f_tot) + R.num(total.f_pastor))}</b>
       <span class="hint">Tithe of tithes ${R.money(total.f_tot)} · Pastors' tithes ${R.money(total.f_pastor)}</span>`;
@@ -261,7 +275,7 @@
   let editWin = null, editing = null;
   function openEditor(data, original, base) {
     editing = { data, original, base };
-    editWin = window.open('report.html?edit&v=20261209', '_blank');
+    editWin = window.open('report.html?edit&v=20261209b', '_blank');
     if (!editWin) alert('Please allow pop-ups for this page, then try again.');
   }
   $('edit-report').addEventListener('click', () => {
