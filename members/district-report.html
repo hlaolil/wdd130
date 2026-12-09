@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="members.css">
-  <link rel="stylesheet" href="report.css">
+  <link rel="stylesheet" href="report.css?v=20261209">
 </head>
 <body>
   <header class="band">
@@ -92,7 +92,7 @@
     </section>
   </main>
 
-  <script src="reports.js"></script>
+  <script src="reports.js?v=20261209"></script>
   <script>
   const $ = id => document.getElementById(id);
   let all = [];            // every report for this organisation: { submitted, data }
@@ -175,13 +175,16 @@
   const pastorsThisQuarter = () => inQuarter().filter(r => r.data.pastorOnly);   // pastors without a congregation
   const listed = () => [...thisQuarter(), ...pastorsThisQuarter()];   // what "Report shows" can pick
   const ownThisQuarter = () => inQuarter().find(r => r.data.districtOwn);   // the district's own activities
-  const finalThisQuarter = () => inQuarter().find(r => r.data.districtFinal && !r.data.discarded);   // the district's edited copy
+  // The district's edited copy. A copy saved the old way (a full copy, without
+  // overrides) would hide every report sent after it, so it is ignored.
+  const finalThisQuarter = () => inQuarter().find(r => r.data.districtFinal && !r.data.discarded && r.data.overrides);
+  const oldCopyThisQuarter = () => inQuarter().find(r => r.data.districtFinal && !r.data.discarded && !r.data.overrides);
   // The churches (and the district's own activities) added up, before any edit.
   const added = () => { const own = ownThisQuarter(); return [...(own ? [own.data] : []), ...listed().map(r => r.data)]; };
   // The parts of the report the edited copy replaces.
   const FINAL_KEYS = R.FINAL_KEYS;
   // What the edited copy changes. Copies saved before overrides existed replaced every part.
-  const overridesOf = fin => fin.data.overrides ?? Object.fromEntries(FINAL_KEYS.map(k => [k, fin.data[k] ?? (k === 'plants' ? [] : '')]));
+  const overridesOf = fin => fin.data.overrides || {};
   // The district report as it will print: added up, the district's figures, then the edited copy on top.
   function reportTotal() {
     const total = districtTotal(added());
@@ -199,14 +202,14 @@
       : "District's own activities for this quarter: <b>none entered</b>. Use the button above if the district did any evangelism or planting itself.";
     const fin = finalThisQuarter();
     const nChanged = fin ? Object.keys(overridesOf(fin)).length : 0;
-    const legacy = fin && !fin.data.overrides;
+    const old = oldCopyThisQuarter();
     const changedSince = fin && inQuarter().some(r => r !== fin && !r.data.districtFinal && String(r.submitted).slice(0, 19) > String(fin.submitted).slice(0, 19));
-    $('final-status').innerHTML = legacy
-      ? `<b style="color:#8a5a00">Your edited version (saved ${R.esc(String(fin.submitted).slice(0, 16))}) was made before an update and holds sections A, B, C, E and the plans fixed</b>, so reports sent since then are missing from them. Press “Start again from the church reports”, then edit again if anything still needs correcting.`
-      : fin
+    $('final-status').innerHTML = (old && !fin
+      ? `<span class="hint">An edited version saved before an update (${R.esc(String(old.submitted).slice(0, 16))}) is no longer used, so every report is added up. If you had corrected something there, edit the district report again.</span><br>`
+      : '') + (fin
       ? `The district report is the church reports added up, with <b>${nChanged} box${nChanged === 1 ? '' : 'es'} you corrected</b> (saved ${R.esc(String(fin.submitted).slice(0, 16))}). Everything else keeps adding up as churches report.` +
         (changedSince && nChanged ? ' <b style="color:#8a5a00">A report has changed since then:</b> check that your corrections are still right.' : '')
-      : 'The district report is the church reports added up. To correct anything in it, edit it here; your version is saved and used from then on.';
+      : 'The district report is the church reports added up. To correct anything in it, edit it here; only the boxes you change are kept.');
     $('final-reset').hidden = !fin;
     const pastors = pastorsThisQuarter();
     const pnames = new Set(pastors.map(r => key(r.data.church)));
@@ -258,7 +261,7 @@
   let editWin = null, editing = null;
   function openEditor(data, original, base) {
     editing = { data, original, base };
-    editWin = window.open('report.html?edit', '_blank');
+    editWin = window.open('report.html?edit&v=20261209', '_blank');
     if (!editWin) alert('Please allow pop-ups for this page, then try again.');
   }
   $('edit-report').addEventListener('click', () => {
@@ -307,6 +310,11 @@
     }
     if (ev.data?.type === 'saved') {
       const o = ev.data.original, d = ev.data.data;
+      if (d.districtFinal && !d.overrides && editing?.base) {
+        d.overrides = R.finalDiff(d, editing.base);
+        const body = new URLSearchParams({ action: 'report', org: orgKey, admin: pw, report: JSON.stringify(d), original: JSON.stringify({ church: d.church, year: d.year, quarter: d.quarter }) });
+        fetch(REPORT_ENDPOINT, { method: 'POST', body }).catch(() => alert('Could not save the corrections. Please edit the district report again.'));
+      }
       const match = (r, c, y, q) => key(r.data.church) === key(c) && String(r.data.year) === String(y) && String(r.data.quarter) === String(q);
       all = all.filter(r => !(o && match(r, o.church, o.year, o.quarter)) && !match(r, d.church, d.year, d.quarter));
       all.push({ submitted: new Date().toISOString().slice(0, 19).replace('T', ' ') + ' (district)', data: d });
