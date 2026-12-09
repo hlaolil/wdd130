@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="members.css">
-  <link rel="stylesheet" href="report.css?v=20261209b">
+  <link rel="stylesheet" href="report.css?v=20261209c">
 </head>
 <body data-org="aglbb">
   <header class="band">
@@ -102,10 +102,9 @@
     <section id="done" class="print-area" hidden>
       <div class="card panel">
         <h2>Report sent ✓</h2>
-        <p class="note">The district has your report. To keep a signed and stamped copy for the church, sign below, add the stamp and save it as PDF.</p>
-        <div id="sign-panel"></div>
+        <p class="note">The district has your report. To keep a copy, download it as PDF (choose <b>Save as PDF</b> in the print window), or print it, then sign and stamp it by hand.</p>
         <div class="actions">
-          <button type="button" class="btn" id="print">Download signed PDF</button>
+          <button type="button" class="btn" id="print">Download PDF / print</button>
           <button type="button" class="btn ghost" id="again">Edit and send again</button>
         </div>
       </div>
@@ -114,7 +113,7 @@
     <p class="admin-link"><a href="district-report.html">District report (admin)</a></p>
   </main>
 
-  <script src="reports.js?v=20261209b"></script>
+  <script src="reports.js?v=20261209c"></script>
   <script>
   const $ = id => document.getElementById(id);
   const e = R.esc;
@@ -260,12 +259,9 @@
     return d;
   }
 
-  let reapply = () => {};
   function showDone(d) {
     const meta = { year: d.year, quarter: d.quarter, date: new Date().toLocaleDateString('en-GB') };
     $('sheet').innerHTML = d.pastorOnly ? R.renderPastor(d, meta) : R.render(d, { ...meta, kind: 'church', place: d.church });
-    reapply = R.signPanel($('sign-panel'), $('sheet'), d.pastorOnly ? { chair: 'Molisa' } : { chair: 'Molisa / Molula setulo', secretary: 'Mongoli (Secretary)' });
-    reapply();
     form.hidden = true; $('done').hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
