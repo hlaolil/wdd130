@@ -227,7 +227,7 @@
     form.querySelector('.note').textContent = 'You are editing as the district. Saving replaces this church\'s report for the quarter.';
     window.addEventListener('message', ev => {
       if (ev.origin !== location.origin || ev.source !== window.opener || ev.data?.type !== 'edit') return;
-      edit = { password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn, districtFinal: !!ev.data.data.districtFinal, pastorOnly: !!ev.data.data.pastorOnly };
+      edit = { base: ev.data.base, password: ev.data.password, original: ev.data.original, districtOwn: !!ev.data.data.districtOwn, districtFinal: !!ev.data.data.districtFinal, pastorOnly: !!ev.data.data.pastorOnly };
       setMode(edit.districtFinal ? 'final' : edit.districtOwn ? 'own' : edit.pastorOnly ? 'pastor' : 'church');
       if (edit.pastorOnly) form.querySelector('.note').textContent = "You are editing as the district. Saving replaces this pastor's report for the quarter.";
       if (edit.districtFinal) {
@@ -256,6 +256,7 @@
     if (edit?.districtFinal) { d.church = R.DISTRICT_FINAL; d.districtFinal = true; }
     d.plants = Array.from({ length: plantRows() }, (_, i) => Object.fromEntries(R.PLANT_COLS.map(([k]) => [k, String(f.get(`pl${i}_${k}`) || '').trim()])))
       .filter(p => p.place);
+    if (edit?.districtFinal && edit.base) d.overrides = R.finalDiff(d, edit.base);   // keep only what was changed
     return d;
   }
 

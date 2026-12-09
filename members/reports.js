@@ -128,6 +128,23 @@ R.quarterOptions = () => R.QUARTERS.map((m, i) => `<option value="${i + 1}">${i 
 R.DISTRICT_OWN = 'Setereke';
 // The district's edited copy of the whole district report is saved under this name.
 R.DISTRICT_FINAL = 'Setereke: tlaleho e lokisitsoeng';
+// The parts of the district report the district can correct by hand
+// ("Edit the district report"). Only the boxes it actually changes are kept
+// (as overrides), so later church reports still add up everywhere else.
+R.FINAL_KEYS = [...R.EVANG_ROWS.flatMap(([r]) => R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`)), ...R.IN_ROWS.map(r => r[0]),
+  ...R.OUT_ROWS.map(r => r[0]), ...R.GEN_ROWS.filter(r => !r[3]).map(r => r[0]), 'ev_other_desc', 'plants', ...R.TEXTS.map(r => r[0])];
+const plantsSig = ps => JSON.stringify((ps || []).filter(p => p.place).map(p => R.PLANT_COLS.map(([k]) => String(p[k] ?? '').trim())));
+// The boxes in d (the edited report) that differ from base (the report as added up).
+R.finalDiff = (d, base) => {
+  const out = {};
+  R.FINAL_KEYS.forEach(k => {
+    if (k === 'plants') { if (plantsSig(d.plants) !== plantsSig(base.plants)) out.plants = d.plants; return; }
+    const a = String(d[k] ?? '').trim(), b = String(base[k] ?? '').trim();
+    if (R.NUMBERS.includes(k) ? (a === '' ? '' : R.num(a)) !== (b === '' ? '' : R.num(b)) : a !== b) out[k] = d[k] ?? '';
+  });
+  return out;
+};
+
 // A pastor without a congregation reports only a credential and a tithe.
 // The name only tells the reports apart; it is saved under this key.
 R.pastorKey = name => `Molisa: ${String(name || '').trim()}`;

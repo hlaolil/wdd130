@@ -179,13 +179,14 @@
   // The churches (and the district's own activities) added up, before any edit.
   const added = () => { const own = ownThisQuarter(); return [...(own ? [own.data] : []), ...listed().map(r => r.data)]; };
   // The parts of the report the edited copy replaces.
-  const FINAL_KEYS = [...R.EVANG_ROWS.flatMap(([r]) => R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`)), ...R.IN_ROWS.map(r => r[0]),
-    ...R.OUT_ROWS.map(r => r[0]), ...R.GEN_ROWS.filter(r => !r[3]).map(r => r[0]), 'ev_other_desc', 'plants', ...R.TEXTS.map(r => r[0])];
+  const FINAL_KEYS = R.FINAL_KEYS;
+  // What the edited copy changes. Copies saved before overrides existed replaced every part.
+  const overridesOf = fin => fin.data.overrides ?? Object.fromEntries(FINAL_KEYS.map(k => [k, fin.data[k] ?? (k === 'plants' ? [] : '')]));
   // The district report as it will print: added up, the district's figures, then the edited copy on top.
   function reportTotal() {
     const total = districtTotal(added());
     const fin = finalThisQuarter();
-    if (fin) FINAL_KEYS.forEach(k => (total[k] = fin.data[k] ?? (k === 'plants' ? [] : '')));
+    if (fin) Object.assign(total, overridesOf(fin));   // only the boxes the district changed
     return total;
   }
 
@@ -197,10 +198,14 @@
       ? "District's own activities for this quarter: <b>entered</b>. They are included in the district report."
       : "District's own activities for this quarter: <b>none entered</b>. Use the button above if the district did any evangelism or planting itself.";
     const fin = finalThisQuarter();
+    const nChanged = fin ? Object.keys(overridesOf(fin)).length : 0;
+    const legacy = fin && !fin.data.overrides;
     const changedSince = fin && inQuarter().some(r => r !== fin && !r.data.districtFinal && String(r.submitted).slice(0, 19) > String(fin.submitted).slice(0, 19));
-    $('final-status').innerHTML = fin
-      ? `The district report uses <b>your edited version</b> (saved ${R.esc(String(fin.submitted).slice(0, 16))}).` +
-        (changedSince ? ' <b style="color:#8a5a00">A report has changed since then:</b> edit again to check it, or start again from the church reports.' : '')
+    $('final-status').innerHTML = legacy
+      ? `<b style="color:#8a5a00">Your edited version (saved ${R.esc(String(fin.submitted).slice(0, 16))}) was made before an update and holds sections A, B, C, E and the plans fixed</b>, so reports sent since then are missing from them. Press “Start again from the church reports”, then edit again if anything still needs correcting.`
+      : fin
+      ? `The district report is the church reports added up, with <b>${nChanged} box${nChanged === 1 ? '' : 'es'} you corrected</b> (saved ${R.esc(String(fin.submitted).slice(0, 16))}). Everything else keeps adding up as churches report.` +
+        (changedSince && nChanged ? ' <b style="color:#8a5a00">A report has changed since then:</b> check that your corrections are still right.' : '')
       : 'The district report is the church reports added up. To correct anything in it, edit it here; your version is saved and used from then on.';
     $('final-reset').hidden = !fin;
     const pastors = pastorsThisQuarter();
@@ -251,8 +256,8 @@
   // The form opens in a new tab; the report and password go to it by message,
   // and the saved report comes back the same way, so nothing needs reloading.
   let editWin = null, editing = null;
-  function openEditor(data, original) {
-    editing = { data, original };
+  function openEditor(data, original, base) {
+    editing = { data, original, base };
     editWin = window.open('report.html?edit', '_blank');
     if (!editWin) alert('Please allow pop-ups for this page, then try again.');
   }
@@ -269,15 +274,17 @@
   // (or with the edited copy, if there is one).
   $('final-report').addEventListener('click', () => {
     const fin = finalThisQuarter();
-    if (fin) return openEditor(fin.data, { church: fin.data.church, year: fin.data.year, quarter: fin.data.quarter });
     const t = districtTotal(added());
     const d = { districtFinal: true, year: $('year').value, quarter: $('quarter').value, plants: t.plants.map(p => ({ ...p, church: '', place: p.church ? `${p.place} (${p.church})` : p.place })) };
     FINAL_KEYS.forEach(k => { if (k !== 'plants') d[k] = Array.isArray(t[k]) ? t[k].map(x => `${x.church}: ${x.text}`).join('\n\n') : (t[k] ?? ''); });
+    // d is the report as added up (the base); the form shows it with the corrections on top.
+    const base = { ...d };
+    if (fin && fin.data.overrides) Object.assign(d, fin.data.overrides);
     const yes = keys => (keys.some(k => R.num(d[k]) > 0) ? 'yes' : 'no');
     R.EVANG_ROWS.forEach(([r]) => (d[`ev_${r}_done`] = r === 'other' && d.ev_other_desc ? 'yes' : yes(R.EVANG_COLS.map(([c]) => `ev_${r}_${c}`))));
     [...R.IN_ROWS, ...R.OUT_ROWS, ...R.GEN_ROWS.filter(r => !r[3])].forEach(([k]) => (d[`${k}_done`] = yes([k])));
     d.plants_done = d.plants.length ? 'yes' : 'no';
-    openEditor(d, null);
+    openEditor(d, fin ? { church: fin.data.church, year: fin.data.year, quarter: fin.data.quarter } : null, base);
   });
   // Throw the edited copy away: it is saved as discarded, and the totals come back.
   $('final-reset').addEventListener('click', async () => {
@@ -296,14 +303,14 @@
   window.addEventListener('message', ev => {
     if (ev.origin !== location.origin || !editWin || ev.source !== editWin) return;
     if (ev.data?.type === 'ready' && editing) {
-      editWin.postMessage({ type: 'edit', data: editing.data, original: editing.original, password: pw }, location.origin);
+      editWin.postMessage({ type: 'edit', data: editing.data, original: editing.original, base: editing.base, password: pw }, location.origin);
     }
     if (ev.data?.type === 'saved') {
       const o = ev.data.original, d = ev.data.data;
       const match = (r, c, y, q) => key(r.data.church) === key(c) && String(r.data.year) === String(y) && String(r.data.quarter) === String(q);
       all = all.filter(r => !(o && match(r, o.church, o.year, o.quarter)) && !match(r, d.church, d.year, d.quarter));
       all.push({ submitted: new Date().toISOString().slice(0, 19).replace('T', ' ') + ' (district)', data: d });
-      editing = { data: d, original: { church: d.church, year: d.year, quarter: d.quarter } };
+      editing = { ...editing, data: d, original: { church: d.church, year: d.year, quarter: d.quarter } };
       refresh();
     }
   });
