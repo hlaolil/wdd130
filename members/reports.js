@@ -174,7 +174,8 @@ R.consolidate = reports => {
 R.render = (d, meta) => {
   const e = R.esc, district = meta.kind === 'district';
   const [from, to] = R.quarterDates(meta.year, meta.quarter);
-  const cell = v => `<td class="n">${e(R.count(v))}</td>`;
+  // Every number box shows a figure: an empty answer prints as 0.
+  const cell = v => `<td class="n">${R.num(v)}</td>`;
   // Text from one church is a string; from the district it is a list of {church, text}.
   const text = v => {
     if (Array.isArray(v)) return v.length ? v.map(x => `<p><b>${e(x.church)}:</b> ${e(x.text)}</p>`).join('') : '<p class="blank"></p>';
@@ -185,7 +186,9 @@ R.render = (d, meta) => {
   const plantRows = (plants.length ? plants : [{}, {}, {}]).map((p, i) => {
     const total = ['men', 'women', 'youth', 'children'].reduce((s, k) => s + R.num(p[k]), 0);
     const place = p.place ? p.place + (district && p.church ? ` (${p.church})` : '') : '';
-    return `<tr><td>${i + 1}. ${e(place)}</td><td>${e(p.pastor || '')}</td>${cell(p.men)}${cell(p.women)}${cell(p.youth)}${cell(p.children)}<td class="n">${p.place ? total : ''}</td></tr>`;
+    // Blank lines (no church planted) stay blank, ready to write on.
+    const pc = v => (p.place ? cell(v) : '<td class="n"></td>');
+    return `<tr><td>${i + 1}. ${e(place)}</td><td>${e(p.pastor || '')}</td>${pc(p.men)}${pc(p.women)}${pc(p.youth)}${pc(p.children)}<td class="n">${p.place ? total : ''}</td></tr>`;
   }).join('');
   const pair = rows => rows.map(([k, s, en]) => `<td>${e(s)}<small>${e(en)}</small></td>${cell(d[k])}`);
   const inC = pair(R.IN_ROWS), outC = pair(R.OUT_ROWS);
